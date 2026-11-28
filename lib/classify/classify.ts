@@ -45,7 +45,7 @@ function daysBetween(a: string, b: string) {
 }
 
 function isTransferRow(t: TxLike) {
-  return t.financyMain === "TRANSFER" || t.financySub === "BANK_TRANSFER" || /העברה/.test(t.description ?? "")
+  return t.financyMain === "TRANSFER" || t.financySub === "BANK_TRANSFER" || /העב|זיכוי מ/.test(t.description ?? "") // "העב' לאחר-נייד", "זיכוי מלאומי"
 }
 
 /**
@@ -161,7 +161,7 @@ export function classifyAll(
       out.set(t.id, { balanceCategoryId: null, categorySource: null, isExcluded: false, exclusionReason: null, needsReview: true })
       continue
     }
-    const keyword = LOAN_RE.test(text) ? "loans" : INSURANCE_RE.test(text) ? "insurance" : CASHBACK_RE.test(text) ? "fees" : FEE_RE.test(text) ? "fees" : CLOTHING_RE.test(text) ? "clothing" : TRANSIT_RE.test(text) ? "car" : CASH_RE.test(text) ? "other" : SUBSCRIPTION_RE.test(text) ? "subscriptions" : null
+    const keyword = LOAN_RE.test(text) ? "loans" : INSURANCE_RE.test(text) ? "insurance" : CASHBACK_RE.test(text) ? "fees" : FEE_RE.test(text) ? "fees" : CLOTHING_RE.test(text) ? "shopping" : TRANSIT_RE.test(text) ? "car" : CASH_RE.test(text) ? "other" : SUBSCRIPTION_RE.test(text) ? "subscriptions" : null
     const slug = keyword ?? mapFinancyCategory(t.financyMain, t.financySub)
     if (slug === INCOME_SLUG) {
       out.set(t.id, excluded("income", INCOME_SLUG, "mapping"))

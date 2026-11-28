@@ -9,7 +9,7 @@ import { accountLabel, EXCLUSION_LABELS } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 import { Card } from "@/components/cards"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { CategorySelect, CountToggle, UnlockButton } from "@/components/transaction-row"
+import { CategorySelect, CountToggle, NoteLine, TxActions, UnlockButton } from "@/components/transaction-row"
 
 const ORDER = ["manual", "unreviewed", "card_charge", "internal_transfer", "savings", "income", "zero"]
 
@@ -47,16 +47,17 @@ export function NotCountedCard({ rows, categories }: { rows: { tx: Transaction; 
                       <div className="min-w-0">
                         <div className="truncate font-semibold">
                           {tx.merchantName || tx.description || "—"}
-                          {tx.note ? <span className="ms-2 rounded-full bg-soft px-2 py-0.5 text-[11px] font-bold text-green-deep">{tx.note}</span> : null}
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {tx.transactionDate.slice(5).replace("-", "/")} · {account ? accountLabel(account) : tx.providerId}
                           {tx.details ? ` · ${tx.details}` : ""}
                         </div>
+                        <NoteLine tx={tx} className="mt-0.5 text-xs" />
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <span className={cn("font-bold tabular-nums", tx.amount > 0 ? "text-green" : "text-muted-foreground")}>{formatILS(tx.amount)}</span>
                         {k === "manual" ? <CountToggle tx={tx} /> : k === "income" || k === "savings" ? <CategorySelect tx={tx} categories={categories} /> : tx.manualLock || k === "unreviewed" ? <UnlockButton id={tx.id} /> : null}
+                        <TxActions tx={tx} source={account ? accountLabel(account) : tx.providerId} compact />
                       </div>
                     </div>
                   ))}

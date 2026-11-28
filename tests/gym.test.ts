@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { computeGym, weekStart } from "@/lib/gym"
 
-const ev = (id: number, kind: "checkin" | "spend", date: string, amount: number) => ({ id, kind, date, amount, note: null })
+const ev = (id: number, kind: "checkin" | "physio" | "spend", date: string, amount: number) => ({ id, kind, date, amount, note: null })
 
 describe("gym", () => {
   it("weekStart is the Sunday", () => {
@@ -27,5 +27,17 @@ describe("gym", () => {
     expect(g.milestonesReached).toEqual([5])
     expect(g.todayChecked).toBe(false)
     expect(g.calendar.filter((d) => d.checked).length).toBe(7)
+  })
+  it("physio pays into the balance, can share a day with a workout, and stays out of the gym goal", () => {
+    const events = [ev(1, "checkin", "2026-09-21", 50), ev(2, "physio", "2026-09-21", 10), ev(3, "physio", "2026-09-22", 10)]
+    const g = computeGym(events, { rewardPerVisit: 50, weeklyGoal: 3 }, "2026-09-22")
+    expect(g.earned).toBe(70)
+    expect(g.balance).toBe(70)
+    expect(g.totalVisits).toBe(1)
+    expect(g.thisWeekVisits).toBe(1)
+    expect(g.totalPhysio).toBe(2)
+    expect(g.todayChecked).toBe(false)
+    expect(g.todayPhysio).toBe(true)
+    expect(g.calendar.find((d) => d.iso === "2026-09-21")).toMatchObject({ checked: true, physio: true })
   })
 })

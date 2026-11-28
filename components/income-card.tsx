@@ -10,7 +10,7 @@ import { accountLabel } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 import { Card } from "@/components/cards"
 import { ResponsivePanel } from "@/components/responsive-panel"
-import { CategorySelect, CountToggle, NoteInput, TxMeta } from "@/components/transaction-row"
+import { CategorySelect, CountToggle, NoteInput, ShareButton, TxMeta } from "@/components/transaction-row"
 
 type Row = { tx: Transaction; account: Account | null }
 
@@ -42,6 +42,7 @@ function SheetSection({ title, rows, categories, empty }: { title: string; rows:
               <div className="flex flex-wrap items-center gap-2">
                 <CategorySelect tx={tx} categories={categories} />
                 <CountToggle tx={tx} />
+                <ShareButton tx={tx} source={account ? accountLabel(account) : tx.providerId} />
               </div>
               <NoteInput tx={tx} className="w-full" />
             </div>

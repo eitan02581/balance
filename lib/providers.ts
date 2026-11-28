@@ -36,6 +36,7 @@ export const EXCLUSION_LABELS: Record<string, string> = {
   manual: "לא נספר",
   unreviewed: "ממתין לסיווג",
   zero: "לא חויב (הנחה מלאה)",
+  reimbursement: "החזר על הוצאה משותפת",
 }
 
 export const CONNECTION_STATUS_HE: Record<string, { label: string; tone: "ok" | "warn" | "bad" }> = {

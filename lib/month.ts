@@ -8,7 +8,15 @@ export type MonthTx = {
   needsReview: boolean
 }
 
-export type CategoryInfo = { id: number; slug: string; nameHe: string; emoji: string; kind: string; monthlyTarget: number | null }
+/** View option (cookie): also count purchases the user set to "not counted", to see what was actually paid out. */
+export const INCLUDE_NOT_COUNTED_COOKIE = "include_not_counted"
+
+/** A purchase the user set to "not counted": money that did go out, just left out of spending. */
+export function isNotCountedSpend(t: { isExcluded: boolean; exclusionReason: string | null; amount: number }) {
+  return t.isExcluded && t.exclusionReason === "manual" && t.amount < 0
+}
+
+export type CategoryInfo ={ id: number; slug: string; nameHe: string; emoji: string; kind: string; monthlyTarget: number | null }
 
 export type CategorySpend = CategoryInfo & {
   spent: number
@@ -110,6 +118,17 @@ export function canCloseMonth(month: string, today = todayIL()) {
   if (month < cur) return true
   if (month === cur) return Number(today.slice(8, 10)) >= 28
   return false
+}
+
+/** From this day, the month's verdict (vs. a normal month, money left over) is shown. Before it, those numbers read as "money to spend". */
+export const VERDICT_DAY = 25
+
+/** Show comparisons / left-over amounts for `month`? Past months always; the current month only from VERDICT_DAY. */
+export function showMonthVerdict(month: string, today = todayIL()) {
+  const cur = today.slice(0, 7)
+  if (month < cur) return true
+  if (month > cur) return false
+  return Number(today.slice(8, 10)) >= VERDICT_DAY
 }
 
 export const MILESTONES = [25, 50, 75, 100] as const

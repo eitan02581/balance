@@ -42,7 +42,7 @@ export function GoalForm({ goal }: { goal?: Goal }) {
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="name">שם היעד</Label>
-        <Input id="name" name="name" defaultValue={goal?.name ?? ""} placeholder="למשל: חופשה משפחתית" required className="h-11" />
+        <Input id="name" name="name" defaultValue={goal?.name ?? ""} placeholder="למשל: טיסה לחו״ל" required className="h-11" />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="targetAmount">סכום היעד (₪)</Label>

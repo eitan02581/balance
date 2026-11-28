@@ -9,6 +9,7 @@ import { accountLabel } from "@/lib/providers"
 import type { WeekRow } from "@/lib/weeks"
 import { cn } from "@/lib/utils"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { NoteLine, TxActions } from "@/components/transaction-row"
 
 type TxRow = { tx: Transaction; account: Account | null }
 
@@ -67,8 +68,12 @@ export function WeeklyBreakdown({ weeks, transactions, defaultOpen = true, title
                           <div className="text-[11px] text-muted-foreground">
                             {dateLabelHe(tx.transactionDate)} · {account ? accountLabel(account) : tx.providerId}
                           </div>
+                          <NoteLine tx={tx} className="mt-0.5 text-[12px]" />
                         </div>
-                        <span className={cn("shrink-0 font-bold tabular-nums", tx.amount > 0 && "text-green")}>{formatILS(tx.amount)}</span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <span className={cn("font-bold tabular-nums", tx.amount > 0 && "text-green")}>{formatILS(tx.amount)}</span>
+                          <TxActions tx={tx} source={account ? accountLabel(account) : tx.providerId} compact />
+                        </div>
                       </div>
                     ))}
                   </div>

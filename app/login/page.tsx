@@ -9,7 +9,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-sm rounded-3xl bg-card p-8 shadow-card">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-lime text-lg font-black text-sidebar-dark">B</div>
+          <img src="/icon.svg" alt="" className="size-10 rounded-xl" />
           <div>
             <div className="text-xl font-extrabold">Balance</div>
             <div className="text-sm text-muted-foreground">הכספים שלנו, במקום אחד</div>

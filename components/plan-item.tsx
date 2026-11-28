@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { setActionDone, setActionNote } from "@/lib/actions"
 import type { PlanItem } from "@/lib/plan"
 import { cn } from "@/lib/utils"
+import { Spinner } from "@/components/ui/spinner"
 
 export function PlanItemCard({ item, done: initialDone, note: initialNote, doneAt }: { item: PlanItem; done: boolean; note: string | null; doneAt: Date | null }) {
   const [done, setDone] = useState(initialDone)
@@ -32,7 +33,7 @@ export function PlanItemCard({ item, done: initialDone, note: initialNote, doneA
           }}
           className={cn("mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border-2 transition-colors", done ? "border-green bg-green text-white" : "border-border bg-card hover:border-green")}
         >
-          {done ? "✓" : null}
+          {pending ? <Spinner /> : done ? "✓" : null}
         </button>
         <div className="min-w-0 grow">
           <div className="flex flex-wrap items-center gap-2">
@@ -75,8 +76,8 @@ export function PlanItemCard({ item, done: initialDone, note: initialNote, doneA
               }}
             >
               <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="למשל: דיברתי עם MAX, מחכה לתשובה עד 1.10" className="h-10 grow rounded-xl border border-border bg-card px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/40" />
-              <button type="submit" disabled={pending} className="h-10 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground">
-                שמירה
+              <button type="submit" disabled={pending} className="flex h-10 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground">
+                {pending ? <Spinner /> : null} שמירה
               </button>
             </form>
           ) : note ? (

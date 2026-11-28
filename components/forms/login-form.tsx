@@ -6,6 +6,7 @@ import { login } from "@/lib/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Spinner } from "@/components/ui/spinner"
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(login, { error: "" })
@@ -17,7 +18,7 @@ export function LoginForm() {
       </div>
       {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
       <Button type="submit" size="lg" disabled={pending} className="h-11 rounded-xl font-bold">
-        {pending ? "רגע…" : "כניסה"}
+        {pending ? <><Spinner /> רגע…</> : "כניסה"}
       </Button>
     </form>
   )

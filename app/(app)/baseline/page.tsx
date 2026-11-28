@@ -7,6 +7,7 @@ import { TrendChart, TrendLegend } from "@/components/trend-chart"
 import { Button } from "@/components/ui/button"
 import { applyBaselineAsTargets } from "@/lib/actions"
 import { formatILS, monthKey, monthLabelHe, monthNameHe } from "@/lib/money"
+import { showMonthVerdict, VERDICT_DAY } from "@/lib/month"
 import { getBaseline, getCategories, getMonthSummary, getSpendingTrend } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -73,8 +74,8 @@ export default async function BaselinePage() {
         </Card>
         <Card className="p-5">
           <div className="text-[13px] font-bold text-muted-foreground">{monthNameHe(month)} עד עכשיו</div>
-          <div className={cn("mt-1 text-[28px] font-black", summary.spent > baseline.total.median ? "text-destructive" : "text-green")}>{formatILS(summary.spent)}</div>
-          <div className="text-[13px] text-muted-foreground">{formatILS(summary.spent - baseline.total.median, { sign: true })} לעומת החציון</div>
+          <div className={cn("mt-1 text-[28px] font-black", showMonthVerdict(month) && summary.spent > baseline.total.median && "text-destructive")}>{formatILS(summary.spent)}</div>
+          <div className="text-[13px] text-muted-foreground">{showMonthVerdict(month) ? `${formatILS(summary.spent - baseline.total.median, { sign: true })} לעומת החציון` : `ההשוואה לחציון תופיע ב־${VERDICT_DAY} בחודש`}</div>
         </Card>
       </section>
 

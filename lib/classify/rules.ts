@@ -1,10 +1,10 @@
 /** Bank-side debit that is the monthly credit-card charge (card purchases are the real expenses). */
 export const CARD_ISSUER_RE =
-  /(מקס איט|מקס|\bmax\b|max it|כאל|\bcal\b|ישראכרט|isracard|אמריקן אקספרס|פרימיום אקספרס|\bamex\b|american express|לאומי קארד|leumi card|דיינרס|diners|כרטיסי אשראי)/i
+  /(מקס איט|מקס|\bmax\b|max it|כאל|\bcal\b|ישראכרט|isracard|אמריקן אקספרס|פרימיום אקספרס|\bamex\b|american express|לאומי קארד|leumi card|דיינרס|diners|כרטיסי אשראי|מאסטרקרד|mastercard)/i
 
 /** Transfer to a savings / investment / pension product. */
 export const SAVINGS_RE =
-  /(קופת גמל|קרן השתלמות|השתלמות|פנסיה|חיסכון|חסכון|פקדון|פיקדון|מיטב|\bibi\b|פסגות|הראל פנסיה|כלל פנסיה|אלטשולר|מנורה מבטחים|מגדל מקפת|אינטראקטיב|interactive brokers|קרן נאמנות|ניירות ערך)/i
+  /(קופת גמל|קרן השתלמות|השתלמות|פנסיה|חיסכון|חסכון|פקדון|פיקדון|מיטב|\bibi\b|פסגות|הראל פנסיה|כלל פנסיה|אלטשולר|מנורה מבטחים|מגדל מקפת|אינטראקטיב|interactive brokers|קרן נאמנות|ניירות ערך|ני[”"״]?ע-קני|מט[”"״]?ח-קני)/i
 
 /** Recurring digital subscriptions and tools (often miscategorised as ELECTRONICS / SHOPPING by MCC). */
 export const SUBSCRIPTION_RE =
@@ -16,7 +16,7 @@ export const FEE_RE = /(דמי כרטיס|עמלה|עמלת|ריבית|רבית|
 /** Insurance premiums (health, car, home, travel) — Israeli insurers by name too. */
 export const INSURANCE_RE = /(ביטוח|insurance|הפניקס|הראל[- ]|סעוד הראל|מגדל (חיים|בריאות|מקפת|ביטוח)|מנורה מבטחים|כלל ביטוח|איילון (ביטוח|חברה)|שלמה ביטוח|ליברה|ווישור|wesure|libra)/i
 
-/** Clothing & shoes: Israeli chains and global brands (MCC often files them under generic shopping). */
+/** Clothing & shoes: Israeli chains and global brands → filed under shopping (MCC sometimes files them elsewhere). */
 export const CLOTHING_RE =
   /(zara|h&m|h & m|castro|קסטרו|\bfox\b|פוקס|renuar|רנואר|golf|גולף|hoodies|הודיס|terminal x|טרמינל|nike|נייק|adidas|אדידס|foot ?locker|פוט לוקר|timberland|asos|shein|שיין|mango|מנגו|american eagle|uniqlo|next\b|pull ?& ?bear|bershka|stradivarius|massimo dutti|tommy|levi|ralph|lacoste|crocs|קרוקס|skechers|סקצ|new balance|converse|vans|columbia|north face|נעל|נעליים|אופנה|בגדי|ביגוד|הלבשה|בוטיק|טופ טן|top ten|scoop|סקופ|comme il faut|ronen chen|רונן חן|delta|דלתא|intimissimi|women.?secret|urbanica|אורבניקה|יאנגה|נאוטיקה|nautica|ml\b|מל אופנה|119 אופנה)/i
 

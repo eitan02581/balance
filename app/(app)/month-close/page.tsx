@@ -9,6 +9,7 @@ import { canCloseMonth } from "@/lib/month"
 import { addMonths, formatILS, monthKey, monthLabelHe, pct } from "@/lib/money"
 import { getGoals, getMonthClose, getMonthSummary, getPlan } from "@/lib/queries"
 import { cn } from "@/lib/utils"
+import { PendingIcon } from "@/components/pending-icon"
 
 export const dynamic = "force-dynamic"
 
@@ -128,6 +129,7 @@ export default async function MonthClosePage({ searchParams }: { searchParams: P
             ) : null}
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" size="lg" disabled={!allowed} className="rounded-xl font-bold">
+                <PendingIcon />
                 {surplus > 0 ? "אישור וסגירת החודש" : "סגירת החודש"}
               </Button>
               <Button asChild variant="ghost" size="lg" className="rounded-xl">

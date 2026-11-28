@@ -30,15 +30,12 @@ export function CategoryCards({ month, rows, categories }: { month: string; rows
               <div className="font-extrabold">
                 {c.emoji} {c.nameHe}
               </div>
-              {c.monthlyTarget ? (
-                <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-bold", c.monthlyTarget - c.spent >= 0 ? "bg-soft text-green-deep" : "bg-[#fde8e6] text-[#a13a31]")}>
-                  {c.monthlyTarget - c.spent >= 0 ? `נשאר ${formatILS(c.monthlyTarget - c.spent)}` : `חריגה ${formatILS(c.spent - c.monthlyTarget)}`}
-                </span>
-              ) : null}
+              {/* a ceiling is not an allowance: only going over it is called out */}
+              {c.monthlyTarget && c.spent > c.monthlyTarget ? <span className="rounded-full bg-[#fde8e6] px-2 py-0.5 text-[12px] font-bold text-[#a13a31]">חריגה {formatILS(c.spent - c.monthlyTarget)}</span> : null}
             </div>
             <div className="mt-2 text-xl font-black">
               {formatILS(c.spent)}
-              {c.monthlyTarget ? <span className="text-sm font-medium text-muted-foreground"> / {formatILS(c.monthlyTarget)}</span> : null}
+              {c.monthlyTarget ? <span className="text-sm font-medium text-muted-foreground"> · תקרה {formatILS(c.monthlyTarget)}</span> : null}
             </div>
             <Bar pct={c.monthlyTarget ? c.pctUsed! : 0} state={c.state} className="mt-3" />
           </button>

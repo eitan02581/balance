@@ -8,14 +8,16 @@ import { loadCategoryDetail } from "@/lib/actions"
 import { formatILS, monthKey, monthNameHe, pct } from "@/lib/money"
 import { accountLabel } from "@/lib/providers"
 import { cn } from "@/lib/utils"
+import { LoadingLine } from "@/components/ui/spinner"
 import { Bar } from "@/components/bar"
 import { ResponsivePanel } from "@/components/responsive-panel"
-import { CategorySelect, CountToggle, TxMeta } from "@/components/transaction-row"
+import { CategorySelect, CountToggle, TxActions, TxMeta } from "@/components/transaction-row"
+import { SplitButton } from "@/components/split-panel"
 import { TrendChart, TrendLegend } from "@/components/trend-chart"
 import { WeeklyBreakdown } from "@/components/weekly-breakdown"
 import { SheetSkeleton } from "@/components/sheet-skeleton"
 import { weeklyBreakdown } from "@/lib/weeks"
-import { GROCERY_MAIN_THRESHOLD, grocerySplit } from "@/lib/month"
+import { GROCERY_MAIN_THRESHOLD, grocerySplit, showMonthVerdict } from "@/lib/month"
 import { GroceryTag } from "@/components/grocery-tag"
 
 type Detail = Awaited<ReturnType<typeof loadCategoryDetail>>
@@ -49,6 +51,7 @@ export function CategorySheet({ month, categoryId, title, categories, open, onOp
   const delta = thisMonth - med
   const target = detail?.category?.monthlyTarget ?? null
   const isCurrent = viewMonth === monthKey()
+  const verdict = showMonthVerdict(viewMonth) // mid-month, "vs. normal" waits for the end of the month
 
   return (
     <ResponsivePanel open={open} onOpenChange={onOpenChange} title={title} description="לחיצה על עמודה בגרף מציגה את העסקאות של אותו חודש · שינוי קטגוריה חל על כל העסקאות של הספק">
@@ -56,11 +59,13 @@ export function CategorySheet({ month, categoryId, title, categories, open, onOp
         <SheetSkeleton />
       ) : (
         <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className={cn("grid gap-3", verdict ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1")}>
             <div className="rounded-2xl bg-sky/25 p-3">
               <div className="text-[11px] font-bold text-muted-foreground">{isCurrent ? "החודש" : monthNameHe(viewMonth)}</div>
               <div className="text-xl font-black">{formatILS(thisMonth)}</div>
             </div>
+            {verdict ? (
+              <>
             <div className="rounded-2xl bg-muted/60 p-3">
               <div className="text-[11px] font-bold text-muted-foreground">חציון {base?.months ?? 0} חודשים</div>
               <div className="text-xl font-black">{formatILS(med)}</div>
@@ -73,6 +78,8 @@ export function CategorySheet({ month, categoryId, title, categories, open, onOp
               <div className="text-[11px] font-bold text-muted-foreground">לעומת הרגיל</div>
               <div className={cn("text-xl font-black", delta > 0 ? "text-destructive" : "text-green")}>{formatILS(delta, { sign: true })}</div>
             </div>
+              </>
+            ) : null}
           </div>
           {target ? (
             <div>
@@ -100,7 +107,7 @@ export function CategorySheet({ month, categoryId, title, categories, open, onOp
           <div>
             <div className="mb-2 text-sm font-extrabold">
               {detail.transactions.length} עסקאות · {monthNameHe(viewMonth)}
-              {pending ? <span className="ms-2 text-xs font-medium text-muted-foreground">טוען…</span> : null}
+              {pending ? <LoadingLine className="ms-2 inline-flex text-xs" /> : null}
             </div>
             <div className="flex flex-col divide-y divide-border">
               {detail.transactions.map(({ tx, account }) => {
@@ -118,9 +125,11 @@ export function CategorySheet({ month, categoryId, title, categories, open, onOp
                       </div>
                       <div className={cn("shrink-0 font-black tabular-nums", tx.amount > 0 && "text-green", notCounted && "line-through")}>{formatILS(tx.amount)}</div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <CategorySelect tx={tx} categories={categories} onSaved={() => reload()} />
+                      <SplitButton tx={tx} onDone={() => reload()} />
                       <CountToggle tx={tx} onDone={() => reload()} />
+                      <TxActions tx={tx} source={account ? accountLabel(account) : tx.providerId} />
                     </div>
                   </div>
                 )

@@ -6,7 +6,7 @@ First time here? Run `/setup` (see `.claude/commands/setup.md`); it walks throug
 
 ## Stack
 
-Next.js 16 (App Router, `proxy.ts` instead of middleware) · React 19 · Tailwind 4 + shadcn/ui · Drizzle ORM on Neon Postgres · Financy / Open Finance API for bank and card data · Vercel Hobby (one cron a day). UI is Hebrew, RTL only.
+Next.js 16 (App Router, `proxy.ts` instead of middleware) · React 19 · Tailwind 4 + shadcn/ui · Drizzle ORM on Neon Postgres · bank and card data from the Financy / Open Finance API or from israeli-bank-scrapers in GitHub Actions (`DATA_SOURCE=scraper`, database `balance_scraper`) · Vercel Hobby (one cron a day). UI is Hebrew, RTL only.
 
 ## Commands
 
@@ -27,7 +27,8 @@ Next.js 16 (App Router, `proxy.ts` instead of middleware) · React 19 · Tailwin
 
 - A category limit is a **ceiling** ("תקרה"), never an allowance: don't show "left to spend" amounts.
 - Keep scope to the core loop: see where money goes, spend less, move the difference to a shared goal.
-- Secrets only in `.env.local` / Vercel env. Never commit personal data.
+- Secrets only in `.env.local` / Vercel env. Never commit personal data. Bank passwords only in the GitHub secret `SCRAPER_LOGINS`, never in chat, files or commits.
+- Account owners are the keys `p1` / `p2` / `joint` (`lib/owners.ts`); the names shown come from `NEXT_PUBLIC_PARTNER_1_NAME` / `NEXT_PUBLIC_PARTNER_2_NAME`.
 
 ## Financy data quirks
 

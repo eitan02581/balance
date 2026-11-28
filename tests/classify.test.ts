@@ -118,11 +118,11 @@ describe("classifyAll", () => {
       ],
       accounts,
       [],
-      { ...ids, shopping: 5, clothing: 8 },
+      { ...ids, shopping: 5 },
     )
     expect(r.get("wolt")).toMatchObject({ balanceCategoryId: 1, isExcluded: false })
     expect(r.get("shuf")?.balanceCategoryId).toBe(2)
-    expect(r.get("refund")).toMatchObject({ balanceCategoryId: 8, isExcluded: false }) // Zara → clothing, refund still counts negative
+    expect(r.get("refund")).toMatchObject({ balanceCategoryId: 5, isExcluded: false }) // Zara → shopping, refund still counts negative
   })
 
   it("merchant rules beat everything and unknown goes to review", () => {
@@ -179,5 +179,29 @@ describe("merchantKey", () => {
     expect(merchantKey("PAYBOX*SHOP 123", null)).toBe("paybox shop")
     expect(merchantKey('וולט בע"מ', null)).toBe("וולט")
     expect(merchantKey(null, "GOOGLE*SERVICES")).toBe("google services")
+  })
+})
+
+describe("classifyAll without Financy categories (scraper source)", () => {
+  const bank = (id: string, amount: number, description: string, accountId = "hapoalim") => tx({ id, accountId, accountType: "CHECKING", amount, description })
+  it("recognises card charges, FX / securities buys and transfers by text alone", () => {
+    const r = classifyAll(
+      [
+        bank("mc", -2500.5, "לאומי מאסטרקרד", "leumi"),
+        bank("fx", -120.5, "מטח-קניה"),
+        bank("sec", -150.5, "ני”ע-קניה"),
+        bank("out", -4000, "העברה דיגיטלית", "leumi"),
+        bank("in", 4000, "זיכוי מלאומי"),
+        bank("flat", -150000, "העב' לאחר-נייד"),
+        bank("flatBack", 150000, "העברה-נייד", "leumi"),
+      ],
+      accounts,
+      [],
+      ids,
+    )
+    expect(r.get("mc")).toMatchObject({ isExcluded: true, exclusionReason: "card_charge" })
+    expect(r.get("fx")).toMatchObject({ isExcluded: true, exclusionReason: "savings" })
+    expect(r.get("sec")).toMatchObject({ isExcluded: true, exclusionReason: "savings" })
+    for (const id of ["out", "in", "flat", "flatBack"]) expect(r.get(id)).toMatchObject({ isExcluded: true, exclusionReason: "internal_transfer" })
   })
 })

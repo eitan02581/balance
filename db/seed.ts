@@ -15,7 +15,6 @@ async function main() {
     { slug: "car", nameHe: "רכב ותחבורה", emoji: "🚗", kind: "expense", monthlyTarget: 1500, sortOrder: 30 },
     { slug: "home", nameHe: "בית וחשבונות", emoji: "🏠", kind: "expense", monthlyTarget: null, sortOrder: 40 },
     { slug: "shopping", nameHe: "קניות", emoji: "🛍️", kind: "expense", monthlyTarget: 1200, sortOrder: 50 },
-    { slug: "clothing", nameHe: "ביגוד והנעלה", emoji: "👟", kind: "expense", monthlyTarget: null, sortOrder: 55 },
     { slug: "health", nameHe: "בריאות וטיפוח", emoji: "💊", kind: "expense", monthlyTarget: null, sortOrder: 60 },
     { slug: "leisure", nameHe: "פנאי ובילויים", emoji: "🎉", kind: "expense", monthlyTarget: 1200, sortOrder: 70 },
     { slug: "subscriptions", nameHe: "מנויים ודיגיטל", emoji: "💻", kind: "expense", monthlyTarget: null, sortOrder: 75 },

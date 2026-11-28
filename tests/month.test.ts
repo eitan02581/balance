@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { canCloseMonth, computeMonth, grocerySplit, nextMilestone, streak, type MonthTx } from "@/lib/month"
+import { canCloseMonth, computeMonth, grocerySplit, isNotCountedSpend, nextMilestone, showMonthVerdict, streak, type MonthTx } from "@/lib/month"
 
 const cats = [
   { id: 1, slug: "eating-out", nameHe: "אוכל בחוץ", emoji: "🍽️", kind: "expense", monthlyTarget: 1000 },
@@ -69,5 +69,23 @@ describe("grocerySplit", () => {
     const r = grocerySplit([{ amount: -724 }, { amount: -300 }, { amount: -133 }, { amount: -15 }, { amount: 40 }, { amount: -500, isExcluded: true }])
     expect(r.main).toEqual({ n: 2, total: 1024 })
     expect(r.additions).toEqual({ n: 2, total: 148 })
+  })
+})
+
+describe("showMonthVerdict", () => {
+  it("hides the month's verdict until the 25th; past months always show it", () => {
+    expect(showMonthVerdict("2026-10", "2026-10-07")).toBe(false)
+    expect(showMonthVerdict("2026-10", "2026-10-24")).toBe(false)
+    expect(showMonthVerdict("2026-10", "2026-10-25")).toBe(true)
+    expect(showMonthVerdict("2026-09", "2026-10-01")).toBe(true)
+  })
+})
+
+describe("isNotCountedSpend", () => {
+  it("is money out the user set to not counted, nothing else", () => {
+    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "manual", amount: -1004 })).toBe(true)
+    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "manual", amount: 2100 })).toBe(false) // money in
+    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "card_charge", amount: -5000 })).toBe(false)
+    expect(isNotCountedSpend({ isExcluded: false, exclusionReason: null, amount: -50 })).toBe(false)
   })
 })

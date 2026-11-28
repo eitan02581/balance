@@ -5,6 +5,10 @@ export type GymEvent = { id: number; kind: string; date: string; amount: number;
 export type GymSettings = { rewardPerVisit: number; weeklyGoal: number }
 
 export const MILESTONES = [5, 10, 25, 50, 100, 200]
+/** Physiotherapy: its own check-in (can share a day with a workout), worth less, and outside the gym goal/streak/milestones. */
+export const PHYSIO_REWARD = 10
+export const CHECKIN_KINDS = ["checkin", "physio"] as const
+export type CheckinKind = (typeof CHECKIN_KINDS)[number]
 
 /** Sunday of the week containing `iso`. */
 export function weekStart(iso: string) {
@@ -14,11 +18,13 @@ export function weekStart(iso: string) {
 
 export function computeGym(events: GymEvent[], settings: GymSettings, today = todayIL()) {
   const checkins = events.filter((e) => e.kind === "checkin")
+  const physio = events.filter((e) => e.kind === "physio")
   const spends = events.filter((e) => e.kind === "spend")
-  const earned = round2(checkins.reduce((s, e) => s + e.amount, 0))
+  const earned = round2([...checkins, ...physio].reduce((s, e) => s + e.amount, 0))
   const spent = round2(spends.reduce((s, e) => s - e.amount, 0))
   const month = monthKey(today)
   const visitDates = new Set(checkins.map((e) => e.date))
+  const physioDates = new Set(physio.map((e) => e.date))
 
   // weekly streak: consecutive weeks (ending with the current or last week) that hit the goal
   const perWeek = new Map<string, number>()
@@ -36,7 +42,7 @@ export function computeGym(events: GymEvent[], settings: GymSettings, today = to
   const nextMilestone = MILESTONES.find((m) => m > total) ?? null
   const calendar = Array.from({ length: daysInMonth(month) }, (_, i) => {
     const iso = `${month}-${String(i + 1).padStart(2, "0")}`
-    return { iso, day: i + 1, checked: visitDates.has(iso), future: iso > today, today: iso === today }
+    return { iso, day: i + 1, checked: visitDates.has(iso), physio: physioDates.has(iso), future: iso > today, today: iso === today }
   })
 
   return {
@@ -49,6 +55,8 @@ export function computeGym(events: GymEvent[], settings: GymSettings, today = to
     weeklyGoal: settings.weeklyGoal,
     streak,
     todayChecked: visitDates.has(today),
+    todayPhysio: physioDates.has(today),
+    totalPhysio: physioDates.size,
     nextMilestone,
     milestonesReached: MILESTONES.filter((m) => total >= m),
     calendar,

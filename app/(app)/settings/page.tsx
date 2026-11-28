@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { logout, saveCategoryTargets } from "@/lib/actions"
 import { monthKey, monthLabelHe } from "@/lib/money"
 import { getCategories, getGoals, getMerchantRuleCount, getPlan } from "@/lib/queries"
+import { PendingIcon } from "@/components/pending-icon"
 
 export const dynamic = "force-dynamic"
 
@@ -61,7 +62,10 @@ export default async function SettingsPage() {
           <p className="mt-2 text-sm text-muted-foreground">שניכם נכנסים עם אותה סיסמת בית ורואים את אותה תמונה. הסיסמה מוגדרת בהגדרות השרת (HOUSEHOLD_PASSWORD).</p>
           <form action={logout} className="mt-4">
             <Button type="submit" variant="outline" className="rounded-xl font-bold">
-              <LogOut /> יציאה
+              <PendingIcon>
+                <LogOut />
+              </PendingIcon>{" "}
+              יציאה
             </Button>
           </form>
         </Card>

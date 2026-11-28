@@ -9,7 +9,8 @@ import { accountLabel } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 import { Card } from "@/components/cards"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { CategorySelect, CountToggle, SELECT_CLS, TxMeta } from "@/components/transaction-row"
+import { CategorySelect, CountToggle, SELECT_CLS, TxActions, TxMeta } from "@/components/transaction-row"
+import { SplitButton } from "@/components/split-panel"
 
 type Row = { tx: Transaction; account: Account | null; category: Category | null }
 
@@ -38,6 +39,7 @@ export function TransactionList({ rows, categories }: { rows: Row[]; categories:
         {visible.length === 0 ? <div className="py-6 text-center text-sm text-muted-foreground">לא נמצאו עסקאות.</div> : null}
         {visible.map(({ tx, account }) => {
           const notCounted = tx.isExcluded
+          const source = account ? accountLabel(account) : tx.providerId
           return (
             <div key={tx.id} className={cn("flex flex-col gap-2 py-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4", notCounted && "opacity-60")}>
               <div className="min-w-0 grow">
@@ -45,12 +47,14 @@ export function TransactionList({ rows, categories }: { rows: Row[]; categories:
                   <div className="truncate font-bold">{tx.merchantName || tx.description || "—"}</div>
                   <div className={cn("shrink-0 font-black tabular-nums lg:hidden", tx.amount > 0 && "text-green", notCounted && "line-through")}>{formatILS(tx.amount)}</div>
                 </div>
-                <TxMeta tx={tx} source={account ? accountLabel(account) : tx.providerId} />
+                <TxMeta tx={tx} source={source} />
               </div>
-              <div className="flex shrink-0 items-center gap-2 lg:w-[420px] lg:justify-end">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 lg:w-[590px] lg:justify-end">
                 <div className={cn("hidden w-20 text-end font-black tabular-nums lg:block", tx.amount > 0 && "text-green", notCounted && "line-through")}>{formatILS(tx.amount)}</div>
                 <CategorySelect tx={tx} categories={categories} />
+                <SplitButton tx={tx} />
                 <CountToggle tx={tx} />
+                <TxActions tx={tx} source={source} />
               </div>
             </div>
           )

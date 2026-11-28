@@ -9,8 +9,9 @@ import { PageHeader, SectionTitle } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { archiveGoal, setDefaultGoal } from "@/lib/actions"
 import { formatILS, monthKey, monthLabelHe, monthNameHe, pct } from "@/lib/money"
-import { nextMilestone } from "@/lib/month"
+import { nextMilestone, showMonthVerdict } from "@/lib/month"
 import { getGoal, getMonthSummary, getPlan } from "@/lib/queries"
+import { PendingIcon } from "@/components/pending-icon"
 
 export const dynamic = "force-dynamic"
 
@@ -24,6 +25,8 @@ export default async function GoalPage({ params, searchParams }: { params: Promi
   const { goal, allocations } = data
   const isDefault = plan.defaultGoalId === goal.id
   const nm = nextMilestone(goal.currentAmount, goal.targetAmount)
+  const verdict = showMonthVerdict(month) // the month's bonus is shown only near its end
+  const bonus = verdict ? summary.bonus : 0
   const justAllocated = closed ? allocations.find((a) => a.month === closed && a.source === "month_close") : null
 
   return (
@@ -48,18 +51,18 @@ export default async function GoalPage({ params, searchParams }: { params: Promi
 
       <section className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
         <Card>
-          <GoalProgress goal={goal} projected={isDefault && summary.bonus > 0 ? goal.currentAmount + summary.bonus : undefined} big />
+          <GoalProgress goal={goal} projected={isDefault && bonus > 0 ? goal.currentAmount + bonus : undefined} big />
           {nm ? (
             <div className="mt-4 rounded-2xl bg-muted/60 px-4 py-3 text-sm leading-relaxed">
               <div>
                 <b>אבן הדרך הבאה: {nm.pct}%</b> ({formatILS((nm.pct / 100) * goal.targetAmount)}). חסרים {formatILS(nm.amountLeft)}.
               </div>
-              {isDefault && summary.bonus > 0 ? (
+              {isDefault && bonus > 0 ? (
                 <div className="mt-1 text-muted-foreground">
-                  אם {monthNameHe(month)} ייסגר עם הבונוס של היום ({formatILS(summary.bonus)}), היעד יעמוד על {formatILS(goal.currentAmount + summary.bonus)} ({pct(goal.currentAmount + summary.bonus, goal.targetAmount)}%)
-                  {summary.bonus >= nm.amountLeft ? `, ותעברו את ${nm.pct}% 🎉` : `. יישארו ${formatILS(nm.amountLeft - summary.bonus)} ל־${nm.pct}%`}.
+                  אם {monthNameHe(month)} ייסגר עם הבונוס של היום ({formatILS(bonus)}), היעד יעמוד על {formatILS(goal.currentAmount + bonus)} ({pct(goal.currentAmount + bonus, goal.targetAmount)}%)
+                  {bonus >= nm.amountLeft ? `, ותעברו את ${nm.pct}% 🎉` : `. יישארו ${formatILS(nm.amountLeft - bonus)} ל־${nm.pct}%`}.
                 </div>
-              ) : isDefault ? (
+              ) : isDefault && verdict ? (
                 <div className="mt-1 text-muted-foreground">החודש עדיין אין בונוס, אז היעד לא יזוז בסגירה הקרובה.</div>
               ) : null}
             </div>
@@ -88,8 +91,8 @@ export default async function GoalPage({ params, searchParams }: { params: Promi
       <Card className="max-w-xl">
         <GoalForm goal={goal} />
         <form action={archiveGoal.bind(null, goal.id)} className="mt-6 border-t border-border pt-4">
-          <button type="submit" className="text-sm text-muted-foreground underline hover:text-destructive">
-            העברה לארכיון
+          <button type="submit" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline hover:text-destructive">
+            <PendingIcon /> העברה לארכיון
           </button>
         </form>
       </Card>

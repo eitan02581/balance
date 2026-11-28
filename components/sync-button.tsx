@@ -24,7 +24,7 @@ export function SyncButton({ label }: { label: string }) {
         onClick={() =>
           start(async () => {
             const r = await syncNow()
-            if (r.ok) toast.success(`סונכרן: ${r.txUpserted} עסקאות עודכנו`)
+            if (r.ok) toast.success(r.message)
             else toast.error(`הסנכרון נכשל: ${r.error}`)
           })
         }

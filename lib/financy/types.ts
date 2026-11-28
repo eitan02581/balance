@@ -77,47 +77,13 @@ export function balanceAmount(b: FinancyBalance | undefined): number | null {
 }
 
 /**
- * What actually left the account, in ILS (every total in the app is shekels).
- *
- * Issuers report a fully-discounted fee as chargedAmount "" with the list price in originalAmount (Isracard/AMEX/CAL
- * "דמי כרטיס", CAL CashPro info lines): that is a ₪0 charge, not the list price.
- *
- * A purchase abroad that the issuer has not converted yet (typically PENDING, sometimes the current cycle) comes with
- * chargedAmount in the foreign currency (e.g. JPY), or with no chargedAmount at all and only a foreign originalAmount.
- * Taking that number as shekels made ¥10,000 show up as ₪10,000. Such rows are converted with `rates`; the issuer's
- * real ILS charge replaces the estimate on a later sync. No currency on a field means ILS.
+ * What actually left the account. Issuers report a fully-discounted fee as chargedAmount "" with the list price in
+ * originalAmount (Isracard/AMEX/CAL "דמי כרטיס", CAL CashPro info lines): that is a ₪0 charge, not the list price.
  */
-export function txAmount(t: FinancyTransaction, rates: FxRates = FALLBACK_ILS_RATES) {
-  return txAmountInfo(t, rates).amount
-}
-
-/** {@link txAmount} plus the currency the number was taken from (before conversion) and whether it was converted. */
-export function txAmountInfo(t: FinancyTransaction, rates: FxRates = FALLBACK_ILS_RATES): { amount: number; sourceCurrency: string; converted: boolean } {
+export function txAmount(t: FinancyTransaction) {
   const charged = t.amount?.chargedAmount
-  const original = t.amount?.originalAmount
-  if (charged && (charged.amount as unknown) === "") return { amount: 0, sourceCurrency: "ILS", converted: false }
-  const c = num(charged?.amount)
-  const o = num(original?.amount)
-  const originalForeign = o !== null && o !== 0 && !isIls(original?.currency)
-
-  // Charged amount is the truth when it is in shekels, except a ₪0 placeholder on a foreign purchase not yet billed.
-  if (c !== null && isIls(charged?.currency) && !(c === 0 && originalForeign)) return { amount: c, sourceCurrency: "ILS", converted: false }
-  // Charged, but in a foreign currency: convert it.
-  if (c !== null && c !== 0 && !isIls(charged?.currency)) return convert(c, charged!.currency!, rates)
-  // No usable charge yet: fall back to the original amount, converting it if it is foreign.
-  if (o !== null) return originalForeign ? convert(o, original!.currency!, rates) : { amount: o, sourceCurrency: "ILS", converted: false }
-  return { amount: c ?? 0, sourceCurrency: "ILS", converted: false }
-}
-
-function convert(amount: number, currency: string, rates: FxRates) {
-  const ils = toIls(amount, currency, rates)
-  if (ils === null) console.warn(`No ILS rate for ${currency}; counting the transaction as ₪0 until the issuer bills it in ILS`)
-  return { amount: ils ?? 0, sourceCurrency: currency.trim().toUpperCase(), converted: true }
-}
-
-/** True when the transaction has no ILS charge yet and needs exchange rates to be counted. */
-export function needsFx(t: FinancyTransaction) {
-  return txAmountInfo(t).converted
+  if (charged && (charged.amount as unknown) === "") return 0
+  return num(charged?.amount) ?? num(t.amount?.originalAmount?.amount) ?? 0
 }
 
 /** Day of the transaction, YYYY-MM-DD. Bank rows come with transactionDate=null; bookingDate is the day the money moved. */
@@ -130,8 +96,77 @@ export function txDate(t: FinancyTransaction) {
  * different merchant string and FX amount). Drop a pending item whose booked twin is in the same fetch.
  */
 export function withoutSupersededPending(items: FinancyTransaction[]) {
+  const twins = pendingTwins(items)
+  return items.filter((t) => !twins.has(t.id))
+}
+
+/** pending id → the booked id that replaced it (so splits / notes on the hold can move to the real charge). */
+export function pendingTwins(items: FinancyTransaction[]) {
   const booked = items.filter((t) => t.status === "BOOKED")
-  return items.filter((t) => t.status !== "PENDING" || !booked.some((b) => isTwin(t, b)))
+  const out = new Map<string, string>()
+  for (const t of items) {
+    if (t.status !== "PENDING") continue
+    const twin = booked.find((b) => isTwin(t, b))
+    if (twin) out.set(t.id, twin.id)
+  }
+  return out
+}
+
+/** ₪ per unit of foreign currency (card FX fee included), median over the booked charges in this fetch. */
+export function fxRates(items: FinancyTransaction[]) {
+  const seen = new Map<string, number[]>()
+  for (const t of items) {
+    const o = t.amount?.originalAmount
+    const c = t.amount?.chargedAmount
+    const oa = num(o?.amount)
+    const ca = num(c?.amount)
+    if (t.status !== "BOOKED" || !o?.currency || o.currency === "ILS" || c?.currency !== "ILS" || !oa || !ca) continue
+    seen.set(o.currency, [...(seen.get(o.currency) ?? []), ca / oa])
+  }
+  return new Map([...seen].map(([cur, rs]) => [cur, Math.round(rs.sort((a, b) => a - b)[Math.floor(rs.length / 2)] * 10000) / 10000]))
+}
+
+/**
+ * The ₪ amount of a transaction, and the currency it was taken from.
+ * A foreign purchase the issuer has not billed in ₪ yet (typically PENDING) arrives with chargedAmount in its own
+ * currency (e.g. JPY), or with only a foreign originalAmount. Convert it with `rates` (learned from this fetch's booked
+ * charges, card fee included); when the fetch has none for that currency, fall back to the Bank of Israel rate
+ * (`fallback`), never to the raw foreign number (that made ¥10,000 count as ₪10,000).
+ */
+export function txAmountInfo(
+  t: FinancyTransaction,
+  rates: Map<string, number> = new Map(),
+  fallback: FxRates = FALLBACK_ILS_RATES
+): { amount: number; sourceCurrency: string; converted: boolean } {
+  const charged = t.amount?.chargedAmount
+  const original = t.amount?.originalAmount
+  if (charged && (charged.amount as unknown) === "") return { amount: 0, sourceCurrency: "ILS", converted: false }
+  const c = num(charged?.amount)
+  const o = num(original?.amount)
+  const originalForeign = o !== null && o !== 0 && !isIls(original?.currency)
+  const convert = (amount: number, currency: string) => {
+    const code = currency.trim().toUpperCase()
+    const rate = rates.get(code)
+    const ils = rate ? Math.round(amount * rate * 100) / 100 : toIls(amount, code, fallback)
+    if (ils === null) console.warn(`No ILS rate for ${code}; counting the transaction as ₪0 until it is billed in ILS`)
+    return { amount: ils ?? 0, sourceCurrency: code, converted: true }
+  }
+  // Charged in ₪ is the truth, except a ₪0 placeholder on a foreign purchase not yet billed.
+  if (c !== null && isIls(charged?.currency) && !(c === 0 && originalForeign)) return { amount: c, sourceCurrency: "ILS", converted: false }
+  if (c !== null && c !== 0 && !isIls(charged?.currency)) return convert(c, charged!.currency!)
+  if (o !== null) return originalForeign ? convert(o, original!.currency!) : { amount: o, sourceCurrency: "ILS", converted: false }
+  return { amount: c ?? 0, sourceCurrency: "ILS", converted: false }
+}
+
+/** txAmount in ₪: a pending foreign hold arrives in its own currency, so estimate it until it books. */
+export function txAmountIls(t: FinancyTransaction, rates: Map<string, number>, fallback: FxRates = FALLBACK_ILS_RATES) {
+  return txAmountInfo(t, rates, fallback).amount
+}
+
+/** True when the transaction has no ₪ charge yet and the fetch's own rates don't cover its currency. */
+export function needsFx(t: FinancyTransaction, rates: Map<string, number> = new Map()) {
+  const i = txAmountInfo(t, rates, {})
+  return i.converted && !rates.has(i.sourceCurrency)
 }
 
 function isTwin(a: FinancyTransaction, b: FinancyTransaction) {

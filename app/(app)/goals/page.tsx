@@ -6,7 +6,7 @@ import { GoalCard } from "@/components/goal-card"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { formatILS, monthKey } from "@/lib/money"
-import { nextMilestone } from "@/lib/month"
+import { nextMilestone, showMonthVerdict } from "@/lib/month"
 import { getGoals, getMonthSummary, getPlan } from "@/lib/queries"
 
 export const dynamic = "force-dynamic"
@@ -15,6 +15,7 @@ export default async function GoalsPage() {
   const month = monthKey()
   const [list, plan, summary] = await Promise.all([getGoals(), getPlan(month), getMonthSummary(month)])
   const defaultGoal = list.find((g) => g.id === plan.defaultGoalId) ?? null
+  const bonus = showMonthVerdict(month) ? summary.bonus : 0 // mid-month a projected bonus reads as money to spend
   const nm = defaultGoal ? nextMilestone(defaultGoal.currentAmount, defaultGoal.targetAmount) : null
   return (
     <>
@@ -37,7 +38,7 @@ export default async function GoalsPage() {
             </Card>
           ) : null}
           {list.map((g) => (
-            <GoalCard key={g.id} goal={g} isDefault={g.id === plan.defaultGoalId} bonus={summary.bonus} />
+            <GoalCard key={g.id} goal={g} isDefault={g.id === plan.defaultGoalId} bonus={bonus} />
           ))}
         </div>
         <div className="flex flex-col gap-4">
@@ -57,7 +58,7 @@ export default async function GoalsPage() {
               <div className="font-extrabold">אבן הדרך הבאה</div>
               <p className="mt-1 text-sm text-muted-foreground">
                 עוד {formatILS(nm.amountLeft)} עד {nm.pct}% מ{defaultGoal.name}.
-                {summary.bonus > 0 ? ` הבונוס הנוכחי (${formatILS(summary.bonus)}) ${summary.bonus >= nm.amountLeft ? "יעבור את זה 🎉" : "מקרב אתכם לשם."}` : ""}
+                {bonus > 0 ? ` הבונוס הנוכחי (${formatILS(bonus)}) ${bonus >= nm.amountLeft ? "יעבור את זה 🎉" : "מקרב אתכם לשם."}` : ""}
               </p>
             </Card>
           ) : null}

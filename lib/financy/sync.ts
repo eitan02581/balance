@@ -1,14 +1,14 @@
-import { and, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm"
+import { and, desc, eq, gt, gte, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm"
 
 import { db } from "@/db"
-import { accounts, categories, connections, merchantRules, syncRuns, transactions } from "@/db/schema"
+import { accounts, categories, connections, merchantRules, syncRuns, transactionShares, transactions } from "@/db/schema"
 import { classifyAll, type Classification } from "@/lib/classify/classify"
-import { isDemo } from "@/lib/demo"
+import { isDemo, isScraperSource } from "@/lib/demo"
 import { merchantKey } from "@/lib/classify/rules"
 import { addDays, monthKey, todayIL } from "@/lib/money"
 import { fetchAll } from "./client"
 import { fetchBoiRates, FALLBACK_ILS_RATES } from "@/lib/fx"
-import { balanceAmount, needsFx, num, txAmountInfo, txCategory, txDate, txDescription, txDetails, withoutSupersededPending, type FinancyAccount, type FinancyConnection, type FinancyTransaction } from "./types"
+import { balanceAmount, fxRates, needsFx, num, pendingTwins, txAmountInfo, txCategory, txDate, txDescription, txDetails, withoutSupersededPending, type FinancyAccount, type FinancyConnection, type FinancyTransaction } from "./types"
 
 export type SyncResult = { runId: number; connections: number; accounts: number; txUpserted: number; reclassified: number; dateFrom: string; dateTo: string }
 
@@ -23,14 +23,36 @@ function chunks<T>(arr: T[], size: number) {
 
 /** Pull connections, accounts and transactions from Financy into Postgres, then (re)classify. Idempotent. */
 export async function runSync({ days = 45, full = false }: { days?: number; full?: boolean } = {}): Promise<SyncResult> {
-  if (isDemo()) return { runId: 0, connections: 0, accounts: 0, txUpserted: 0, reclassified: 0, dateFrom: "", dateTo: "" }
+  // the scraper copy is filled by GitHub Actions (scripts/scrape.ts), never by Financy
+  if (isDemo() || isScraperSource()) return { runId: 0, connections: 0, accounts: 0, txUpserted: 0, reclassified: 0, dateFrom: "", dateTo: "" }
+  const dateTo = todayIL()
+  const dateFrom = addDays(dateTo, -(full ? 365 : days))
+  return ingest({ dateFrom, dateTo }, async () => {
+    const conns = await fetchAll<FinancyConnection>("/connections")
+    const accs = await fetchAll<FinancyAccount>("/data/accounts")
+    // Transactions, fetched in date chunks
+    const items: FinancyTransaction[] = []
+    for (let from = dateFrom; from <= dateTo; from = addDays(from, CHUNK_DAYS)) {
+      const to = addDays(from, CHUNK_DAYS - 1) < dateTo ? addDays(from, CHUNK_DAYS - 1) : dateTo
+      items.push(...(await fetchAll<FinancyTransaction>("/data/transactions", { dateFrom: from, dateTo: to, includeDuplicates: 0 })))
+    }
+    return { conns, accs, items }
+  })
+}
+
+export type SourceData = { conns: FinancyConnection[]; accs: FinancyAccount[]; items: FinancyTransaction[] }
+
+/**
+ * Write one source's connections, accounts and transactions (Financy-shaped) into Postgres, then (re)classify.
+ * `load` runs inside the sync_runs record so a failed fetch is logged too. Pending cleanup only touches the accounts
+ * that `load` returned, so a bank that failed to scrape keeps its rows.
+ */
+export async function ingest({ dateFrom, dateTo }: { dateFrom: string; dateTo: string }, load: () => Promise<SourceData>): Promise<SyncResult> {
   const [run] = await db.insert(syncRuns).values({}).returning({ id: syncRuns.id })
   try {
-    const dateTo = todayIL()
-    const dateFrom = addDays(dateTo, -(full ? 365 : days))
+    const { conns, accs, items } = await load()
 
     // 1. Connections
-    const conns = await fetchAll<FinancyConnection>("/connections")
     for (const c of conns) {
       await db
         .insert(connections)
@@ -50,7 +72,6 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
     }
 
     // 2. Accounts (never overwrite displayName / role)
-    const accs = await fetchAll<FinancyAccount>("/data/accounts")
     for (const a of accs) {
       const values = {
         id: a.id,
@@ -73,19 +94,16 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
     }
     const accountTypeById = new Map(accs.map((a) => [a.id, a.accountType]))
 
-    // 3. Transactions, fetched in date chunks
-    const items: FinancyTransaction[] = []
-    for (let from = dateFrom; from <= dateTo; from = addDays(from, CHUNK_DAYS)) {
-      const to = addDays(from, CHUNK_DAYS - 1) < dateTo ? addDays(from, CHUNK_DAYS - 1) : dateTo
-      items.push(...(await fetchAll<FinancyTransaction>("/data/transactions", { dateFrom: from, dateTo: to, includeDuplicates: 0 })))
-    }
-    const kept = withoutSupersededPending(items).filter((t) => t.id && t.accountId && txDate(t))
-    // Purchases abroad not yet billed in ILS (e.g. JPY) are converted at today's Bank of Israel rate.
-    const rates = kept.some(needsFx) ? await fetchBoiRates() : FALLBACK_ILS_RATES
-    const rows = kept.map((t) => {
+    // 3. Transactions
+    const rates = fxRates(items)
+    // A currency with no booked charge in this fetch (e.g. the first days abroad) uses today's Bank of Israel rate.
+    const fallback = items.some((t) => needsFx(t, rates)) ? await fetchBoiRates() : FALLBACK_ILS_RATES
+    const rows = withoutSupersededPending(items)
+      .filter((t) => t.id && t.accountId && txDate(t))
+      .map((t) => {
         const cat = txCategory(t)
         const date = txDate(t)!
-        const money = txAmountInfo(t, rates)
+        const money = txAmountInfo(t, rates, fallback)
         return {
           id: t.id,
           accountId: t.accountId,
@@ -96,8 +114,10 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
           description: txDescription(t),
           details: txDetails(t),
           merchantKey: merchantKey(t.merchantName, txDescription(t), txDetails(t)) || null,
-          amount: money.amount, // always ILS
-          currency: money.sourceCurrency, // "ILS", or the foreign currency the amount was converted from (an estimate)
+          amount: money.amount,
+          chargedAmount: money.amount,
+          // the foreign currency an estimated amount was converted from, else what the issuer reported
+          currency: money.converted ? money.sourceCurrency : (t.amount?.chargedAmount?.currency ?? null),
           transactionDate: date,
           bookingDate: t.date?.bookingDate?.slice(0, 10) ?? null,
           month: monthKey(date),
@@ -124,7 +144,8 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
             description: sql`excluded.description`,
             details: sql`excluded.details`,
             merchantKey: sql`excluded.merchant_key`,
-            amount: sql`excluded.amount`,
+            chargedAmount: sql`excluded.charged_amount`,
+            amount: sql`round(excluded.charged_amount * (1 - ${transactions.sharedRatio}), 2)`, // a split keeps only my part
             currency: sql`excluded.currency`,
             transactionDate: sql`excluded.transaction_date`,
             bookingDate: sql`excluded.booking_date`,
@@ -140,11 +161,12 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
         })
       txUpserted += batch.length
     }
-    // A pending hold Financy no longer returns (it booked under a new id, or was released) must not linger as a second row.
+    await carryOverToBooked(pendingTwins(items))
+    // A pending hold the source no longer returns (it booked under a new id, or was released) must not linger as a second row.
     const keptIds = rows.map((r) => r.id)
     await db
       .delete(transactions)
-      .where(and(sql`${transactions.raw}->>'status' = 'PENDING'`, gte(transactions.transactionDate, dateFrom), keptIds.length ? notInArray(transactions.id, keptIds) : undefined))
+      .where(and(sql`${transactions.raw}->>'status' = 'PENDING'`, gte(transactions.transactionDate, dateFrom), inArray(transactions.accountId, accs.map((a) => a.id)), keptIds.length ? notInArray(transactions.id, keptIds) : undefined))
 
     // 4. Classification over the window
     const reclassified = await reclassify({ since: dateFrom })
@@ -160,6 +182,25 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
   }
 }
 
+/** A pending hold is replaced by its booked twin under a new id: move my split, trip and note onto the booked row. */
+async function carryOverToBooked(twins: Map<string, string>) {
+  if (twins.size === 0) return
+  const held = await db
+    .select({ id: transactions.id, sharedRatio: transactions.sharedRatio, splitGroupId: transactions.splitGroupId, note: transactions.note })
+    .from(transactions)
+    .where(and(inArray(transactions.id, [...twins.keys()]), or(gt(transactions.sharedRatio, 0), isNotNull(transactions.splitGroupId), isNotNull(transactions.note))))
+  for (const p of held) {
+    const bookedId = twins.get(p.id)!
+    await db.batch([
+      db.update(transactionShares).set({ transactionId: bookedId }).where(eq(transactionShares.transactionId, p.id)),
+      db
+        .update(transactions)
+        .set({ sharedRatio: p.sharedRatio, splitGroupId: p.splitGroupId, note: sql`coalesce(${transactions.note}, ${p.note})`, amount: sql`round(${transactions.chargedAmount} * (1 - ${p.sharedRatio}), 2)` })
+        .where(eq(transactions.id, bookedId)),
+    ])
+  }
+}
+
 /** Re-run the classifier over unlocked rows since `since` (YYYY-MM-DD) and persist what changed. */
 export async function reclassify({ since, onlyIds }: { since: string; onlyIds?: string[] } = { since: "1970-01-01" }) {
   const where = onlyIds ? inArray(transactions.id, onlyIds) : gte(transactions.transactionDate, since)
@@ -170,7 +211,8 @@ export async function reclassify({ since, onlyIds }: { since: string; onlyIds?: 
     db.select({ id: categories.id, slug: categories.slug }).from(categories),
   ])
   const categoryIds = Object.fromEntries(cats.map((c) => [c.slug, c.id]))
-  const result = classifyAll(rows, accountList, rules, categoryIds)
+  // classify by what the bank charged, not by my part of a split (an all-theirs split is not a "₪0 line")
+  const result = classifyAll(rows.map((r) => ({ ...r, amount: r.chargedAmount ?? r.amount })), accountList, rules, categoryIds)
 
   let changed = 0
   for (const row of rows) {

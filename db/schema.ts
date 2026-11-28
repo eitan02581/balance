@@ -5,6 +5,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -38,6 +39,7 @@ export const accounts = pgTable("accounts", {
   cardDueDate: text("card_due_date"),
   accountNumber: text("account_number"),
   role: text("role").notNull().default("spending"), // spending | savings | ignore
+  owner: text("owner"), // p1 | p2 | joint (lib/owners.ts); ours, editable (null = not set)
   isDuplicate: boolean("is_duplicate").notNull().default(false),
   raw: jsonb("raw"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -65,9 +67,12 @@ export const transactions = pgTable(
     description: text("description"),
     details: text("details"), // payee / purpose / counterparty extracted from Financy raw
     merchantKey: text("merchant_key"), // normalised merchant (+ counterparty for Bit/transfers); a category change propagates by this key
-    note: text("note"), // user's free-text note (e.g. "ההורים משלמים")
-    amount: money("amount").notNull(), // signed, negative = debit
-    currency: text("currency"), // "ILS", or the foreign currency `amount` was converted from (estimate until billed in ILS)
+    note: text("note"), // user's free-text note (e.g. "אמא משלמת")
+    amount: money("amount").notNull(), // signed, negative = debit. MY part: chargedAmount × (1 − sharedRatio) when split with others
+    chargedAmount: money("charged_amount"), // what the bank charged (null on rows synced before splitting existed → same as amount)
+    sharedRatio: numeric("shared_ratio", { precision: 9, scale: 6, mode: "number" }).notNull().default(0), // part others owe me, 0..1 (Σ transaction_shares.ratio)
+    splitGroupId: integer("split_group_id"), // trip / event this row belongs to
+    currency: text("currency"),
     transactionDate: text("transaction_date").notNull(), // YYYY-MM-DD
     bookingDate: text("booking_date"),
     month: text("month").notNull(), // YYYY-MM
@@ -92,6 +97,7 @@ export const transactions = pgTable(
     index("tx_needs_review_idx").on(t.needsReview),
     index("tx_merchant_idx").on(t.merchantName),
     index("tx_merchant_key_idx").on(t.merchantKey),
+    index("tx_split_group_idx").on(t.splitGroupId),
   ],
 )
 
@@ -195,3 +201,47 @@ export const actionProgress = pgTable("action_progress", {
   doneAt: ts("done_at"),
   note: text("note"),
 })
+
+/** People I split expenses with. */
+export const people = pgTable("people", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+})
+
+/** A trip / event / shared bill: transactions inside it are split with its members at myRatio. */
+export const splitGroups = pgTable("split_groups", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  note: text("note"),
+  myRatio: numeric("my_ratio", { precision: 9, scale: 6, mode: "number" }).notNull().default(0.5), // my part of each transaction, 0..1
+  createdAt: ts("created_at").notNull().defaultNow(),
+})
+
+export const splitGroupMembers = pgTable("split_group_members", {
+  groupId: integer("group_id").notNull().references(() => splitGroups.id, { onDelete: "cascade" }),
+  personId: integer("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.groupId, t.personId] })])
+
+/** Who owes me what part of a transaction. A ratio (not ₪) so it survives FX settling and pending → booked. */
+export const transactionShares = pgTable("transaction_shares", {
+  transactionId: text("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+  personId: integer("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+  ratio: numeric("ratio", { precision: 9, scale: 6, mode: "number" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.transactionId, t.personId] })])
+
+/** Money a person paid me back. Linked to the incoming transfer when there is one (that row is then not income). */
+export const settlements = pgTable("settlements", {
+  id: serial("id").primaryKey(),
+  personId: integer("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+  groupId: integer("group_id").references(() => splitGroups.id, { onDelete: "set null" }),
+  amount: money("amount").notNull(), // positive
+  date: text("date").notNull(), // YYYY-MM-DD
+  transactionId: text("transaction_id").unique(),
+  note: text("note"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+})
+
+export type Person = typeof people.$inferSelect
+export type SplitGroup = typeof splitGroups.$inferSelect
+export type Settlement = typeof settlements.$inferSelect

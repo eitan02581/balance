@@ -1,8 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingLine } from "@/components/ui/spinner"
 
 export function SheetSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="flex flex-col gap-5 animate-in fade-in duration-200">
+      <LoadingLine />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-16 rounded-2xl" />
@@ -35,6 +37,7 @@ export function SheetSkeleton({ rows = 4 }: { rows?: number }) {
 export function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div className="flex flex-col gap-3 animate-in fade-in duration-200">
+      <LoadingLine />
       {Array.from({ length: rows }).map((_, i) => (
         <Skeleton key={i} className="h-28 rounded-2xl" />
       ))}

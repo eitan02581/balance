@@ -36,13 +36,17 @@ const CONNECTIONS = [
   { id: "demo-conn-max", providerId: "max" },
   { id: "demo-conn-isracard", providerId: "isracard" },
 ]
-const CHECKING = { id: "demo-acc-checking", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "CHECKING", displayName: "עו״ש משותף", accountNumber: "12-345-678901", balance: 12430, role: "spending" }
-const SAVINGS = { id: "demo-acc-savings", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "SAVINGS", displayName: "חיסכון", accountNumber: "12-345-990244", balance: 48200, role: "savings" }
+const CHECKING = { id: "demo-acc-checking", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "CHECKING", displayName: "עו״ש משותף", accountNumber: "12-345-678901", balance: 12430, role: "spending", owner: "joint" }
+const SAVINGS = { id: "demo-acc-savings", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "SAVINGS", displayName: "חיסכון", accountNumber: "12-345-990244", balance: 48200, role: "savings", owner: "joint" }
 const CARDS = [
-  { id: "demo-card-cal", connectionId: "demo-conn-cal", providerId: "cal", accountType: "CARD", displayName: null, accountNumber: "458012xxxxxx4421", creditLimit: 15000, chargeName: "כאל", role: "spending" },
-  { id: "demo-card-max", connectionId: "demo-conn-max", providerId: "max", accountType: "CARD", displayName: null, accountNumber: "5326xxxxxxxx7730", creditLimit: 12000, chargeName: "מקס איט פיננסים", role: "spending" },
-  { id: "demo-card-isracard", connectionId: "demo-conn-isracard", providerId: "isracard", accountType: "CARD", displayName: null, accountNumber: "4580xxxxxxxx1187", creditLimit: 10000, chargeName: "ישראכרט", role: "spending" },
+  { id: "demo-card-cal", connectionId: "demo-conn-cal", providerId: "cal", accountType: "CARD", displayName: null, accountNumber: "458012xxxxxx4421", creditLimit: 15000, chargeName: "כאל", role: "spending", owner: "p1" },
+  { id: "demo-card-max", connectionId: "demo-conn-max", providerId: "max", accountType: "CARD", displayName: null, accountNumber: "5326xxxxxxxx7730", creditLimit: 12000, chargeName: "מקס איט פיננסים", role: "spending", owner: "p2" },
+  { id: "demo-card-isracard", connectionId: "demo-conn-isracard", providerId: "isracard", accountType: "CARD", displayName: null, accountNumber: "4580xxxxxxxx1187", creditLimit: 10000, chargeName: "ישראכרט", role: "spending", owner: "p1" },
 ]
+
+// what each card will charge on its next billing day (Financy's interimBooked balance)
+const NEXT_CHARGE: Record<string, number> = { "demo-card-cal": 3120.4, "demo-card-max": 1845.9, "demo-card-isracard": 960.25 }
+const cardRaw = (id: string) => ({ demo: true, balances: [{ balanceType: "interimBooked", balanceAmount: { amount: String(NEXT_CHARGE[id]), currency: "ILS" } }] })
 
 // [merchants, how many per month, amount range, financy main, financy sub]
 type CardKind = { names: string[]; n: [number, number]; amount: [number, number]; main: string; sub: string | null }
@@ -162,7 +166,7 @@ function buildTransactions(months: string[], today: string) {
 
 async function main() {
   const { db } = await import("@/db")
-  const { accounts, actionProgress, categories, connections, goalAllocations, goals, insightDismissals, merchantRules, monthCloses, monthlyPlans, rewardEvents, rewardSettings, syncRuns, transactions } = await import("@/db/schema")
+  const { accounts, actionProgress, categories, connections, goalAllocations, goals, insightDismissals, merchantRules, monthCloses, monthlyPlans, people, rewardEvents, rewardSettings, settlements, splitGroupMembers, splitGroups, syncRuns, transactionShares, transactions } = await import("@/db/schema")
   const { reclassify } = await import("@/lib/financy/sync")
 
   const [{ db: dbName }] = (await db.execute(sql`select current_database() as db`)).rows as { db: string }[]
@@ -173,7 +177,7 @@ async function main() {
   const months = Array.from({ length: MONTHS_BACK + 1 }, (_, i) => addMonths(current, i - MONTHS_BACK))
 
   // Reset everything except the category list (db/seed.ts owns that).
-  for (const t of [goalAllocations, monthCloses, monthlyPlans, goals, transactions, merchantRules, accounts, connections, syncRuns, rewardEvents, rewardSettings, insightDismissals, actionProgress]) await db.delete(t)
+  for (const t of [settlements, transactionShares, splitGroupMembers, splitGroups, people, goalAllocations, monthCloses, monthlyPlans, goals, transactions, merchantRules, accounts, connections, syncRuns, rewardEvents, rewardSettings, insightDismissals, actionProgress]) await db.delete(t)
 
   const now = new Date()
   const expiry = new Date(now.getTime() + 150 * 86_400_000)
@@ -183,7 +187,7 @@ async function main() {
       ...a,
       currency: "ILS",
       cardDueDate: "creditLimit" in a ? "10" : null,
-      raw: { demo: true },
+      raw: a.id in NEXT_CHARGE ? cardRaw(a.id) : { demo: true },
     })),
   )
 

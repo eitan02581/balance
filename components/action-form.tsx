@@ -4,6 +4,7 @@ import { useTransition } from "react"
 import { toast } from "sonner"
 
 import { cn } from "@/lib/utils"
+import { Spinner } from "@/components/ui/spinner"
 
 type Action = (formData: FormData) => Promise<unknown>
 
@@ -12,7 +13,7 @@ export function ActionForm({ action, success = "נשמר ✓", className, childr
   const [pending, start] = useTransition()
   return (
     <form
-      className={cn(className, pending && "pointer-events-none opacity-60")}
+      className={cn("relative", className, pending && "pointer-events-none")}
       aria-busy={pending}
       onSubmit={(e) => {
         e.preventDefault()
@@ -32,7 +33,12 @@ export function ActionForm({ action, success = "נשמר ✓", className, childr
         })
       }}
     >
-      {children}
+      <div className={cn("contents", pending && "*:opacity-60")}>{children}</div>
+      {pending ? (
+        <span className="absolute inset-0 grid place-items-center">
+          <Spinner className="size-6 text-green" />
+        </span>
+      ) : null}
     </form>
   )
 }

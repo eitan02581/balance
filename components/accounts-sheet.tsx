@@ -12,7 +12,7 @@ import { ResponsivePanel } from "@/components/responsive-panel"
 import { Button } from "@/components/ui/button"
 import { ProviderLogo } from "@/components/provider-logo"
 
-export type AccountHealthRow = { id: string; label: string; provider: string; type: string; balance: number | null; monthSpend: number; status: { label: string; tone: "ok" | "warn" | "bad" }; lastFetchedAt: Date | null }
+export type AccountHealthRow = { id: string; label: string; ending: string | null; provider: string; type: string; balance: number | null; monthSpend: number; status: { label: string; tone: "ok" | "warn" | "bad" }; lastFetchedAt: Date | null }
 
 const TONE = { ok: "bg-soft text-green-deep", warn: "bg-amber-soft text-amber-ink", bad: "bg-[#fde8e6] text-[#a13a31]" }
 
@@ -42,7 +42,7 @@ export function AccountsSheet({ label, rows, lastSync }: { label: string; rows: 
           onClick={() =>
             start(async () => {
               const r = await syncNow()
-              if (r.ok) toast.success(`סונכרן: ${r.txUpserted} עסקאות עודכנו`)
+              if (r.ok) toast.success(r.message)
               else toast.error(`הסנכרון נכשל: ${r.error}`)
             })
           }
@@ -56,7 +56,10 @@ export function AccountsSheet({ label, rows, lastSync }: { label: string; rows: 
             <div key={r.id} className="flex items-center justify-between gap-3 py-3 text-sm">
               <ProviderLogo providerId={r.provider} size={36} />
               <div className="min-w-0 grow">
-                <div className="truncate font-bold">{r.label}</div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="truncate font-bold">{r.label}</span>
+                  {r.ending && !r.label.includes(r.ending) ? <span dir="ltr" className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">···{r.ending}</span> : null}
+                </div>
                 <div className="text-xs text-muted-foreground">
                   {r.type} · הבנק עודכן {relativeTimeHe(r.lastFetchedAt)}
                 </div>

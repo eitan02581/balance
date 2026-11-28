@@ -1,18 +1,23 @@
 "use server"
 
-import { and, eq, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { db } from "@/db"
-import { accounts, actionProgress, categories, goalAllocations, goals, insightDismissals, merchantRules, monthCloses, monthlyPlans, rewardEvents, rewardSettings, transactions } from "@/db/schema"
+import { accounts, actionProgress, categories, goalAllocations, goals, insightDismissals, merchantRules, monthCloses, monthlyPlans, people, rewardEvents, rewardSettings, settlements, splitGroupMembers, splitGroups, transactionShares, transactions } from "@/db/schema"
 import { checkPassword, createSessionToken, SESSION_COOKIE, sessionCookieOptions, verifySessionToken } from "@/lib/auth"
 import { merchantKey } from "@/lib/classify/rules"
+import { isScraperSource } from "@/lib/demo"
+import { env } from "@/lib/env"
+import { CHECKIN_KINDS, PHYSIO_REWARD, type CheckinKind } from "@/lib/gym"
 import { reclassify, runSync } from "@/lib/financy/sync"
 import { canCloseMonth } from "@/lib/month"
 import { addMonths, todayIL } from "@/lib/money"
-import { getBaseline, getCategoryDetail, getCategoryHistory, getInsightTransactions, getMonthSummary, getNeedsReview, getPlan } from "@/lib/queries"
+import { parseOwner } from "@/lib/owners"
+import { evenShares } from "@/lib/split"
+import { getBaseline, getCategoryDetail, getCategoryHistory, getInsightTransactions, getMonthSummary, getNeedsReview, getPlan, getRefundCandidates } from "@/lib/queries"
 
 function num(v: FormDataEntryValue | null, fallback = 0) {
   const n = Number(String(v ?? "").replace(/[^\d.-]/g, ""))
@@ -53,9 +58,20 @@ export async function logout() {
 export async function syncNow() {
   await requireSession()
   try {
+    if (isScraperSource()) {
+      if (!process.env.GITHUB_DISPATCH_TOKEN) return { ok: false as const, error: "כפתור הרענון עוד לא מחובר ל-GitHub. הסריקה האוטומטית היומית רצה כרגיל" }
+      // the scraper needs Chrome + bank logins, so it runs in GitHub Actions; this just starts a run
+      const res = await fetch(`https://api.github.com/repos/${env("GITHUB_REPO")}/actions/workflows/scrape.yml/dispatches`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env("GITHUB_DISPATCH_TOKEN")}`, Accept: "application/vnd.github+json" },
+        body: JSON.stringify({ ref: "master" }),
+      })
+      if (!res.ok) throw new Error(`GitHub ${res.status}: ${await res.text()}`)
+      return { ok: true as const, message: "הסריקה התחילה · הנתונים יתעדכנו בעוד כ-5 דקות" }
+    }
     const r = await runSync()
     revalidateAll()
-    return { ok: true as const, txUpserted: r.txUpserted, reclassified: r.reclassified }
+    return { ok: true as const, message: `סונכרן: ${r.txUpserted} עסקאות עודכנו` }
   } catch (e) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
   }
@@ -130,7 +146,8 @@ export async function updateAccount(formData: FormData) {
   const id = String(formData.get("id"))
   const role = String(formData.get("role") ?? "spending")
   const displayName = String(formData.get("displayName") ?? "").trim() || null
-  await db.update(accounts).set({ role, displayName }).where(eq(accounts.id, id))
+  const owner = parseOwner(formData.get("owner"))
+  await db.update(accounts).set({ role, displayName, owner }).where(eq(accounts.id, id))
   await reclassify({ since: addMonths(new Date().toISOString().slice(0, 7), -12) + "-01" })
   revalidateAll()
 }
@@ -291,17 +308,25 @@ export async function dismissInsight(key: string) {
 
 // ---------- gym rewards ----------
 
-/** One check-in per day. Returns the reward earned, or 0 if today was already checked in. */
-export async function gymCheckIn(note?: string) {
+/** One check-in per kind per day (a workout and physio can share a day); `date` lets a past one be logged later (never a future day). Returns the reward earned, or 0 if already checked in. */
+export async function gymCheckIn(date = todayIL(), kind: CheckinKind = "checkin") {
   await requireSession()
-  const date = todayIL()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayIL() || !CHECKIN_KINDS.includes(kind)) return { ok: false as const, reward: 0 }
   const [settings] = await db.select().from(rewardSettings).where(eq(rewardSettings.id, 1))
-  const reward = settings?.rewardPerVisit ?? 50
-  const [exists] = await db.select({ id: rewardEvents.id }).from(rewardEvents).where(and(eq(rewardEvents.kind, "checkin"), eq(rewardEvents.date, date)))
+  const reward = kind === "physio" ? PHYSIO_REWARD : (settings?.rewardPerVisit ?? 50)
+  const [exists] = await db.select({ id: rewardEvents.id }).from(rewardEvents).where(and(eq(rewardEvents.kind, kind), eq(rewardEvents.date, date)))
   if (exists) return { ok: false as const, reward: 0 }
-  await db.insert(rewardEvents).values({ kind: "checkin", date, amount: reward, note: note?.trim() || null })
+  await db.insert(rewardEvents).values({ kind, date, amount: reward })
   revalidatePath("/gym")
   return { ok: true as const, reward }
+}
+
+/** Calendar tap on a checked day: removes that day's check-in of that kind. */
+export async function gymUndoDay(date: string, kind: CheckinKind = "checkin") {
+  await requireSession()
+  if (!CHECKIN_KINDS.includes(kind)) return
+  await db.delete(rewardEvents).where(and(eq(rewardEvents.kind, kind), eq(rewardEvents.date, date)))
+  revalidatePath("/gym")
 }
 
 export async function gymUndo(id: number) {
@@ -341,4 +366,145 @@ export async function setActionNote(key: string, note: string) {
   const v = note.trim() || null
   await db.insert(actionProgress).values({ key, note: v }).onConflictDoUpdate({ target: actionProgress.key, set: { note: v } })
   revalidatePath("/plan")
+}
+
+// ---------- splits ----------
+
+/** Add someone to split with (or get them back by name). */
+export async function addPerson(name: string) {
+  await requireSession()
+  const clean = name.trim().slice(0, 40)
+  if (!clean) throw new Error("name required")
+  const [p] = await db.insert(people).values({ name: clean }).onConflictDoUpdate({ target: people.name, set: { name: clean } }).returning()
+  return p
+}
+
+export async function loadSplitOptions() {
+  await requireSession()
+  const [persons, groups, members] = await Promise.all([db.select().from(people).orderBy(people.name), db.select().from(splitGroups).orderBy(desc(splitGroups.createdAt)), db.select().from(splitGroupMembers)])
+  return { people: persons, groups: groups.map((g) => ({ ...g, memberIds: members.filter((m) => m.groupId === g.id).map((m) => m.personId) })) }
+}
+
+export async function loadTransactionShares(id: string) {
+  await requireSession()
+  return db.select().from(transactionShares).where(eq(transactionShares.transactionId, id))
+}
+
+/** Statements that make `ids` split with `personIds` (evenly, I keep myRatio), or unsplit them when nobody is left. */
+function splitStatements(ids: string[], personIds: number[], myRatio: number, groupId: number | null) {
+  const shares = evenShares(myRatio, personIds)
+  const shared = shares.reduce((s, x) => s + x.ratio, 0)
+  return [
+    db.delete(transactionShares).where(inArray(transactionShares.transactionId, ids)),
+    ...(shares.length ? [db.insert(transactionShares).values(ids.flatMap((transactionId) => shares.map((s) => ({ transactionId, ...s }))))] : []),
+    db
+      .update(transactions)
+      .set({
+        chargedAmount: sql`coalesce(${transactions.chargedAmount}, ${transactions.amount})`,
+        amount: sql`round(coalesce(${transactions.chargedAmount}, ${transactions.amount}) * ${1 - shared}, 2)`,
+        sharedRatio: shared,
+        splitGroupId: shares.length ? groupId : null,
+      })
+      .where(inArray(transactions.id, ids)),
+  ] as const
+}
+
+/** Split one transaction: who shares it, my part (0..1), optional group and note. No people → back to all mine. */
+export async function splitTransaction(input: { id: string; personIds: number[]; myRatio: number; groupId: number | null; note?: string }) {
+  await requireSession()
+  const myRatio = Math.min(1, Math.max(0, input.myRatio))
+  await db.batch([...splitStatements([input.id], input.personIds, myRatio, input.groupId), ...(input.note !== undefined ? [db.update(transactions).set({ note: input.note.trim() || null }).where(eq(transactions.id, input.id))] : [])])
+  revalidateAll()
+}
+
+/** New trip / event with its people, my part, and the transactions picked for it. */
+export async function createSplitGroup(input: { name: string; note?: string; personIds: number[]; myRatio: number; txIds: string[] }) {
+  await requireSession()
+  const name = input.name.trim().slice(0, 60)
+  if (!name || input.personIds.length === 0) throw new Error("name and people required")
+  const myRatio = Math.min(1, Math.max(0, input.myRatio))
+  const [g] = await db.insert(splitGroups).values({ name, note: input.note?.trim() || null, myRatio }).returning()
+  await db.insert(splitGroupMembers).values(input.personIds.map((personId) => ({ groupId: g.id, personId })))
+  if (input.txIds.length) await db.batch(splitStatements(input.txIds, input.personIds, myRatio, g.id))
+  revalidateAll()
+  return g.id
+}
+
+/** Add transactions to a group with its people and my part. */
+export async function addToSplitGroup(groupId: number, txIds: string[]) {
+  await requireSession()
+  const [g] = await db.select().from(splitGroups).where(eq(splitGroups.id, groupId))
+  const members = await db.select().from(splitGroupMembers).where(eq(splitGroupMembers.groupId, groupId))
+  if (!g || txIds.length === 0) return
+  await db.batch(splitStatements(txIds, members.map((m) => m.personId), g.myRatio, groupId))
+  revalidateAll()
+}
+
+/** Take a transaction out of its group: it is all mine again. */
+export async function removeFromSplitGroup(txId: string) {
+  await requireSession()
+  await db.batch(splitStatements([txId], [], 1, null))
+  revalidateAll()
+}
+
+/** Delete a group: its transactions go back to being all mine. Pay-backs stay with the person. */
+export async function deleteSplitGroup(groupId: number) {
+  await requireSession()
+  const ids = (await db.select({ id: transactions.id }).from(transactions).where(eq(transactions.splitGroupId, groupId))).map((r) => r.id)
+  if (ids.length) await db.batch(splitStatements(ids, [], 1, null))
+  await db.delete(splitGroups).where(eq(splitGroups.id, groupId))
+  revalidateAll()
+  redirect("/split")
+}
+
+/** "He paid me back". A linked incoming transfer stops counting as income (it only clears the debt). */
+export async function settleUp(input: { personId: number; groupId: number | null; amount: number; transactionId: string | null; note?: string }) {
+  await requireSession()
+  if (!(input.amount > 0)) throw new Error("amount must be positive")
+  let date = todayIL()
+  if (input.transactionId) {
+    const [tx] = await db.select({ date: transactions.transactionDate }).from(transactions).where(eq(transactions.id, input.transactionId))
+    if (tx) date = tx.date
+  }
+  await db.batch([
+    db.insert(settlements).values({ personId: input.personId, groupId: input.groupId, amount: Math.round(input.amount * 100) / 100, date, transactionId: input.transactionId, note: input.note?.trim() || null }),
+    ...(input.transactionId ? [db.update(transactions).set({ isExcluded: true, exclusionReason: "reimbursement", categorySource: "manual", needsReview: false, manualLock: true }).where(eq(transactions.id, input.transactionId))] : []),
+  ])
+  revalidateAll()
+}
+
+export async function undoSettlement(id: number) {
+  await requireSession()
+  const [s] = await db.delete(settlements).where(eq(settlements.id, id)).returning()
+  if (s?.transactionId) {
+    await db.update(transactions).set({ manualLock: false }).where(eq(transactions.id, s.transactionId))
+    await reclassify({ since: "1970-01-01", onlyIds: [s.transactionId] })
+  }
+  revalidateAll()
+}
+
+export async function loadRefundCandidates() {
+  await requireSession()
+  return getRefundCandidates()
+}
+
+/** Remove a person: their shares go away, so those transactions count more as mine again; their pay-backs go too. */
+export async function deletePerson(personId: number) {
+  await requireSession()
+  const ids = (await db.select({ id: transactionShares.transactionId }).from(transactionShares).where(eq(transactionShares.personId, personId))).map((r) => r.id)
+  const paidTx = (await db.select({ id: settlements.transactionId }).from(settlements).where(eq(settlements.personId, personId))).map((r) => r.id).filter((x): x is string => !!x)
+  await db.delete(people).where(eq(people.id, personId)) // cascades shares, memberships, settlements
+  if (ids.length) {
+    const left = sql`coalesce((select sum(${transactionShares.ratio}) from ${transactionShares} where ${transactionShares.transactionId} = ${transactions.id}), 0)`
+    await db
+      .update(transactions)
+      .set({ sharedRatio: left, amount: sql`round(coalesce(${transactions.chargedAmount}, ${transactions.amount}) * (1 - ${left}), 2)`, splitGroupId: sql`case when ${left} > 0 then ${transactions.splitGroupId} end` })
+      .where(inArray(transactions.id, ids))
+  }
+  // a linked refund from them is ordinary money in again
+  if (paidTx.length) {
+    await db.update(transactions).set({ manualLock: false }).where(inArray(transactions.id, paidTx))
+    await reclassify({ since: "1970-01-01", onlyIds: paidTx })
+  }
+  revalidateAll()
 }

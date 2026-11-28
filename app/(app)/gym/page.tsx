@@ -2,20 +2,18 @@ import { Trophy } from "lucide-react"
 
 import { ActionForm } from "@/components/action-form"
 import { Card } from "@/components/cards"
-import { GymCheckIn } from "@/components/gym-checkin"
+import { GymCalendar, GymCheckIn } from "@/components/gym-checkin"
 import { PageHeader, SectionTitle } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { gymSpend, gymUndo, saveGymSettings } from "@/lib/actions"
-import { computeGym, MILESTONES } from "@/lib/gym"
+import { computeGym, MILESTONES, PHYSIO_REWARD } from "@/lib/gym"
 import { dateLabelHe, formatILS, monthNameHe } from "@/lib/money"
 import { getGym } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
-
-const DAY_HEADS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"]
 
 export default async function GymPage() {
   const { settings, events } = await getGym()
@@ -23,11 +21,11 @@ export default async function GymPage() {
   const firstDow = new Date(`${g.month}-01T00:00:00Z`).getUTCDay()
   const goalPct = Math.min(100, Math.round((g.thisWeekVisits / g.weeklyGoal) * 100))
   const spends = events.filter((e) => e.kind === "spend")
-  const recentCheckins = events.filter((e) => e.kind === "checkin").slice(0, 8)
+  const recentCheckins = events.filter((e) => e.kind === "checkin" || e.kind === "physio").slice(0, 8)
 
   return (
     <>
-      <PageHeader title={settings.name} sub={`כל אימון = ${formatILS(settings.rewardPerVisit)} לפינוק. ${settings.weeklyGoal} אימונים בשבוע שומרים על הרצף.`} />
+      <PageHeader title={settings.name} sub={`כל אימון = ${formatILS(settings.rewardPerVisit)} לפינוק, כל פיזיו = ${formatILS(PHYSIO_REWARD)}. ${settings.weeklyGoal} אימונים בשבוע שומרים על הרצף.`} />
 
       <section className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-4">
@@ -36,10 +34,11 @@ export default async function GymPage() {
             <div className="text-[13px] font-bold text-white/75">זמין לפינוק</div>
             <div className="mt-2 text-[50px] font-black leading-none">{formatILS(g.balance)}</div>
             <div className="mt-2.5 text-sm text-white/80">
-              הרווחתם {formatILS(g.earned)} ב־{g.totalVisits} אימונים · השתמשתם ב־{formatILS(g.spent)}
+              הרווחת {formatILS(g.earned)} ב־{g.totalVisits} אימונים{g.totalPhysio > 0 ? ` ו־${g.totalPhysio} פיזיו` : ""} · השתמשת ב־{formatILS(g.spent)}
             </div>
-            <div className="mt-5">
+            <div className="mt-5 flex flex-col gap-2.5">
               <GymCheckIn todayChecked={g.todayChecked} reward={settings.rewardPerVisit} />
+              <GymCheckIn kind="physio" todayChecked={g.todayPhysio} reward={PHYSIO_REWARD} />
             </div>
           </div>
 
@@ -57,7 +56,7 @@ export default async function GymPage() {
             <Card className="p-4 text-center">
               <div className="text-[12px] font-bold text-muted-foreground">רצף שבועות</div>
               <div className="mt-1 text-2xl font-black">🔥 {g.streak}</div>
-              <div className="mt-1 text-[11px] text-muted-foreground">{g.streak > 0 ? "אל תשברו את זה" : "השבוע מתחילים"}</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">{g.streak > 0 ? "אל תשברי את זה" : "השבוע מתחילים"}</div>
             </Card>
             <Card className="p-4 text-center">
               <div className="text-[12px] font-bold text-muted-foreground">{monthNameHe(g.month)}</div>
@@ -71,28 +70,8 @@ export default async function GymPage() {
               <div className="font-extrabold">{monthNameHe(g.month)}</div>
               <div className="text-[12px] text-muted-foreground">כל ריבוע ירוק = {formatILS(settings.rewardPerVisit)}</div>
             </div>
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-muted-foreground">
-              {DAY_HEADS.map((d) => (
-                <div key={d}>{d}</div>
-              ))}
-            </div>
-            <div className="mt-1.5 grid grid-cols-7 gap-1.5">
-              {Array.from({ length: firstDow }).map((_, i) => (
-                <div key={`pad-${i}`} />
-              ))}
-              {g.calendar.map((d) => (
-                <div
-                  key={d.iso}
-                  className={cn(
-                    "flex aspect-square items-center justify-center rounded-xl text-sm font-bold",
-                    d.checked ? "bg-green text-white" : d.future ? "bg-muted/40 text-muted-foreground/50" : "bg-muted text-muted-foreground",
-                    d.today && !d.checked && "ring-2 ring-lime",
-                  )}
-                >
-                  {d.checked ? "💪" : d.day}
-                </div>
-              ))}
-            </div>
+            <GymCalendar days={g.calendar} firstDow={firstDow} reward={settings.rewardPerVisit} physioReward={PHYSIO_REWARD} />
+            <p className="mt-3 text-[12px] text-muted-foreground">שכחת לסמן? בוחרים אימון או פיזיו, ולחיצה על יום שעבר רושמת אותו. לחיצה נוספת מסירה.</p>
           </Card>
         </div>
 
@@ -119,9 +98,9 @@ export default async function GymPage() {
           </Card>
 
           <Card>
-            <div className="font-extrabold">פינוק מהיתרה</div>
+            <div className="font-extrabold">פינקתי את עצמי</div>
             <p className="mt-1 text-[13px] text-muted-foreground">בגדים, נעליים, משהו כיף. יורד מהיתרה, בלי רגשות אשם.</p>
-            <ActionForm action={gymSpend} success="נרשם. תיהנו ממנו 🛍️" reset className="mt-3 flex flex-wrap items-end gap-2">
+            <ActionForm action={gymSpend} success="נרשם. תהני ממנו 🛍️" reset className="mt-3 flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="amount" className="text-xs">
                   סכום (₪)
@@ -159,7 +138,7 @@ export default async function GymPage() {
               {recentCheckins.map((e) => (
                 <div key={e.id} className="flex items-center justify-between gap-3 py-2">
                   <span>
-                    💪 {dateLabelHe(e.date)}
+                    {e.kind === "physio" ? "🩺 פיזיו ·" : "💪"} {dateLabelHe(e.date)}
                     {e.note ? <span className="text-xs text-muted-foreground"> · {e.note}</span> : null}
                   </span>
                   <span className="flex items-center gap-2">

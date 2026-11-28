@@ -24,48 +24,52 @@ function FlowTerm({ icon: Icon, tile, label, value, minus }: { icon: typeof Arro
   )
 }
 
-/** The month's bottom line: what came in minus what went out (spending + investments). */
-export function GapHeroCard({ income, spent, invested, daysLeft }: { income: number; spent: number; invested: number; daysLeft: number }) {
+/**
+ * The month's cash flow. Mid-month the headline is what already went to investments (a "left over" number then reads
+ * as money to spend); from the verdict day on it is the month's bottom line, framed as money that can go to investment.
+ */
+export function GapHeroCard({ income, spent, invested, daysLeft, verdict }: { income: number; spent: number; invested: number; daysLeft: number; verdict: boolean }) {
   const net = Math.round((income - spent - invested) * 100) / 100
   const short = net < 0
   const used = income > 0 ? Math.min(100, ((spent + invested) / income) * 100) : 100
+  const investedPct = income > 0 ? Math.min(100, (invested / income) * 100) : 0
+  const label = !verdict ? (invested > 0 ? "הושקע החודש" : "עוד לא הושקע החודש") : short ? "חסר החודש: יצא יותר ממה שנכנס" : "נשאר החודש · אפשר להעביר להשקעה"
+  const value = verdict ? net : invested
   return (
     <div className="relative overflow-hidden rounded-3xl bg-linear-135 from-hero-from to-hero-to p-6 text-white shadow-[0_10px_30px_rgba(25,42,31,0.12)] sm:p-7">
       <div className="pointer-events-none absolute -bottom-28 -left-16 size-64 rounded-full bg-lime opacity-[0.14]" />
-      <div className="text-[13px] font-bold text-white/75">{short ? "חסר החודש: יצא יותר ממה שנכנס" : "נשאר החודש אחרי הוצאות והשקעות"}</div>
-      <div className={cn("mt-2 text-[42px] leading-none font-black tabular-nums sm:text-[50px]", short ? "text-coral" : "text-lime")}>{formatILS(net)}</div>
+      <div className="text-[13px] font-bold text-white/75">{label}</div>
+      <div className={cn("mt-2 text-[42px] leading-none font-black tabular-nums sm:text-[50px]", verdict && short ? "text-coral" : "text-lime")}>{formatILS(value)}</div>
       <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[15px] font-bold tabular-nums">
         <FlowTerm icon={ArrowDownLeft} tile="bg-lime text-hero-from" label="נכנס" value={income} />
         <FlowTerm minus icon={ArrowUpRight} tile="bg-coral text-hero-from" label="יצא להוצאות" value={spent} />
-        {invested > 0 ? <FlowTerm minus icon={TrendingUp} tile="bg-sky text-hero-from" label="הושקע" value={invested} /> : null}
+        {invested > 0 || !verdict ? <FlowTerm minus icon={TrendingUp} tile="bg-sky text-hero-from" label="הושקע" value={invested} /> : null}
       </div>
       <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/18" aria-hidden>
-        <div className={cn("h-full rounded-full", short ? "bg-coral" : "bg-lime")} style={{ width: `${used}%` }} />
+        <div className={cn("h-full rounded-full", verdict && short ? "bg-coral" : "bg-lime")} style={{ width: `${verdict ? used : investedPct}%` }} />
       </div>
-      <div className="mt-2.5 flex items-center justify-between text-[13px] text-white/85">
+      <div className="mt-2.5 flex items-center justify-between gap-3 text-[13px] text-white/85">
         <span className="flex items-center gap-1.5">
-          <span className={cn("size-2 rounded-full", short ? "bg-coral" : "bg-lime")} />
-          {income === 0 ? "עדיין לא נכנס כסף החודש" : `יצאו ${Math.round(((spent + invested) / income) * 100)}% ממה שנכנס`}
+          <span className={cn("size-2 shrink-0 rounded-full", verdict && short ? "bg-coral" : "bg-lime")} />
+          {income === 0 ? "עדיין לא נכנס כסף החודש" : verdict ? `יצאו ${Math.round(used)}% ממה שנכנס` : invested > 0 ? `${Math.round(investedPct)}% ממה שנכנס כבר עבד בשבילכם` : "העברה להשקעה עכשיו = פחות כסף שנראה פנוי"}
         </span>
-        <span>{daysLeft > 0 ? `${daysLeft} ימים לסוף החודש` : "החודש הסתיים"}</span>
+        <span className="shrink-0">{daysLeft > 0 ? `${daysLeft} ימים לסוף החודש` : "החודש הסתיים"}</span>
       </div>
     </div>
   )
 }
 
-/** How spending stands against the monthly spending target. */
+/** Spending against the monthly ceiling. Never a "left to spend" amount: a ceiling is a limit, not an allowance. */
 export function BudgetCard({ remaining, spent, target, pct }: { remaining: number; spent: number; target: number; pct: number }) {
   const over = remaining < 0
   return (
     <Card className="flex flex-col justify-center gap-2">
-      <div className="text-sm font-bold text-muted-foreground">{over ? "מעבר ליעד ההוצאות" : "נשאר במסגרת יעד ההוצאות"}</div>
-      <div className={cn("text-[32px] leading-tight font-black tabular-nums sm:text-[36px]", over ? "text-destructive" : "text-green")}>{formatILS(Math.abs(remaining))}</div>
+      <div className="text-sm font-bold text-muted-foreground">{over ? "מעבר לתקרת ההוצאות" : "הוצאות החודש"}</div>
+      <div className={cn("text-[32px] leading-tight font-black tabular-nums sm:text-[36px]", over ? "text-destructive" : "text-foreground")}>{formatILS(over ? -remaining : spent)}</div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">
         <div className={cn("h-full rounded-full", over ? "bg-coral" : "bg-green")} style={{ width: `${pct}%` }} />
       </div>
-      <div className="text-[13px] text-muted-foreground">
-        {formatILS(spent)} הוצאו מתוך יעד של {formatILS(target)}
-      </div>
+      <div className="text-[13px] text-muted-foreground">{over ? `${formatILS(spent)} מתוך תקרה של ${formatILS(target)}` : `מתוך תקרה של ${formatILS(target)} · תקרה היא גבול, לא סכום להוציא`}</div>
     </Card>
   )
 }

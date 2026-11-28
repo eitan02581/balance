@@ -5,12 +5,14 @@ import { useEffect, useState, useTransition } from "react"
 import type { Category } from "@/db/schema"
 import { loadCategoryHistory } from "@/lib/actions"
 import type { BaselineStat } from "@/lib/baseline"
+import { showMonthVerdict } from "@/lib/month"
 import { formatILS, monthNameHe } from "@/lib/money"
 import { accountLabel } from "@/lib/providers"
 import { cn } from "@/lib/utils"
 import { ResponsivePanel } from "@/components/responsive-panel"
 import { ListSkeleton } from "@/components/sheet-skeleton"
-import { CategorySelect, CountToggle, TxMeta } from "@/components/transaction-row"
+import { CategorySelect, CountToggle, TxActions, TxMeta } from "@/components/transaction-row"
+import { SplitButton } from "@/components/split-panel"
 
 export type BaselineRow = { c: Category; b: BaselineStat; now: number }
 type Rows = Awaited<ReturnType<typeof loadCategoryHistory>>
@@ -34,6 +36,7 @@ export function BaselineTable({ rows, months, currentMonth, total, categories }:
     byMonth.get(r.tx.month)!.push(r)
   }
   const monthOrder = [currentMonth, ...[...months].reverse()]
+  const verdict = showMonthVerdict(currentMonth) // the "difference" column waits for the end of the month
 
   return (
     <>
@@ -45,7 +48,7 @@ export function BaselineTable({ rows, months, currentMonth, total, categories }:
             <th className="hidden px-3 py-3 text-end font-semibold sm:table-cell">ממוצע</th>
             <th className="hidden px-3 py-3 text-end font-semibold md:table-cell">טווח</th>
             <th className="px-3 py-3 text-end font-semibold">{monthNameHe(currentMonth)}</th>
-            <th className="px-5 py-3 text-end font-semibold">הפרש</th>
+            {verdict ? <th className="px-5 py-3 text-end font-semibold">הפרש</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -64,7 +67,7 @@ export function BaselineTable({ rows, months, currentMonth, total, categories }:
                   {formatILS(b.min)} – {formatILS(b.max)}
                 </td>
                 <td className="px-3 py-3 text-end tabular-nums">{formatILS(now)}</td>
-                <td className={cn("px-5 py-3 text-end font-bold tabular-nums", d > 0 ? "text-destructive" : "text-green")}>{formatILS(d, { sign: true })}</td>
+                {verdict ? <td className={cn("px-5 py-3 text-end font-bold tabular-nums", d > 0 ? "text-destructive" : "text-green")}>{formatILS(d, { sign: true })}</td> : null}
               </tr>
             )
           })}
@@ -76,7 +79,7 @@ export function BaselineTable({ rows, months, currentMonth, total, categories }:
               {formatILS(total.min)} – {formatILS(total.max)}
             </td>
             <td className="px-3 py-3 text-end tabular-nums">{formatILS(total.now)}</td>
-            <td className={cn("px-5 py-3 text-end tabular-nums", total.now - total.median > 0 ? "text-destructive" : "text-green")}>{formatILS(total.now - total.median, { sign: true })}</td>
+            {verdict ? <td className={cn("px-5 py-3 text-end tabular-nums", total.now - total.median > 0 ? "text-destructive" : "text-green")}>{formatILS(total.now - total.median, { sign: true })}</td> : null}
           </tr>
         </tbody>
       </table>
@@ -119,9 +122,11 @@ export function BaselineTable({ rows, months, currentMonth, total, categories }:
                             </div>
                             <div className={cn("shrink-0 font-black tabular-nums", tx.amount > 0 && "text-green")}>{formatILS(tx.amount)}</div>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <CategorySelect tx={tx} categories={categories} onSaved={() => reload()} />
+                            <SplitButton tx={tx} onDone={() => reload()} />
                             <CountToggle tx={tx} onDone={() => reload()} />
+                            <TxActions tx={tx} source={account ? accountLabel(account) : tx.providerId} />
                           </div>
                         </div>
                       ))}

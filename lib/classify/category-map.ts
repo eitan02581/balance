@@ -27,10 +27,11 @@ const BY_SUB: Record<string, string> = {
   // shopping
   ELECTRONICS: "shopping",
   SHOPPING_OTHER: "shopping",
-  "CLOTHES_&_ACCESSORIES": "clothing",
-  CLOTHING: "clothing",
-  SHOES: "clothing",
-  FASHION: "clothing",
+  // clothing & shoes are part of shopping (merged 2026-10-10)
+  "CLOTHES_&_ACCESSORIES": "shopping",
+  CLOTHING: "shopping",
+  SHOES: "shopping",
+  FASHION: "shopping",
   GIFTS: "shopping",
   "BOOKS_&_GAMES": "shopping",
   "HOBBY_&_SPORTS_EQUIPMENT": "shopping",

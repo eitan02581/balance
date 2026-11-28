@@ -9,9 +9,11 @@ import type { InsightFilter } from "@/lib/insights"
 import { formatILS } from "@/lib/money"
 import { accountLabel } from "@/lib/providers"
 import { cn } from "@/lib/utils"
+import { LoadingLine } from "@/components/ui/spinner"
 import { ResponsivePanel } from "@/components/responsive-panel"
 import { ListSkeleton } from "@/components/sheet-skeleton"
 import { CategorySelect, CountToggle, TxMeta } from "@/components/transaction-row"
+import { SplitButton } from "@/components/split-panel"
 
 type Rows = Awaited<ReturnType<typeof loadInsightTransactions>>
 
@@ -33,7 +35,7 @@ export function InsightSheet({ title, filter, categories }: { title: string; fil
       <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-1 text-sm font-bold text-green hover:text-green-deep">
         לעסקאות <ArrowLeft className="size-4" />
       </button>
-      <ResponsivePanel open={open} onOpenChange={setOpen} title={title} description={rows ? `${rows.length} עסקאות · סה״כ ${formatILS(total)}` : "טוען…"}>
+      <ResponsivePanel open={open} onOpenChange={setOpen} title={title} description={rows ? `${rows.length} עסקאות · סה״כ ${formatILS(total)}` : <LoadingLine />}>
         {!rows ? (
           <ListSkeleton />
         ) : (
@@ -51,8 +53,9 @@ export function InsightSheet({ title, filter, categories }: { title: string; fil
                   </div>
                   <div className={cn("shrink-0 font-black tabular-nums", tx.amount > 0 && "text-green")}>{formatILS(tx.amount)}</div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <CategorySelect tx={tx} categories={categories} onSaved={reload} />
+                  <SplitButton tx={tx} onDone={reload} />
                   <CountToggle tx={tx} onDone={reload} />
                 </div>
               </div>

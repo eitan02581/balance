@@ -1,38 +1,67 @@
+import { cache, Suspense } from "react"
+import Form from "next/form"
 import Link from "next/link"
 
 import { Card } from "@/components/cards"
 import { PageHeader } from "@/components/page-header"
+import { HistorySkeleton } from "@/components/page-skeleton"
+import { Skeleton } from "@/components/ui/skeleton"
 import { SELECT_CLS } from "@/components/transaction-row"
 import { formatILS, monthKey, monthNameHe } from "@/lib/money"
 import { getHistory, getMonthSummary } from "@/lib/queries"
+import { showMonthVerdict } from "@/lib/month"
 import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
 
+// the year picker and the content both read the same history; cache() = one query per request
+const history = cache(getHistory)
+
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const sp = await searchParams
   const year = Number(sp.year) || Number(monthKey().slice(0, 4))
-  const [h, current] = await Promise.all([getHistory(year), getMonthSummary(monthKey())])
-  const years = [...new Set([...h.years, Number(monthKey().slice(0, 4))])].sort((a, b) => b - a)
-  const showForecast = monthKey().startsWith(`${year}-`) && !h.rows.some((r) => r.close.month === monthKey())
 
   return (
     <>
       <PageHeader title="היסטוריה" sub="האם אנחנו נהיים טובים יותר בלחסוך?">
-        <form method="get">
-          <select name="year" defaultValue={year} className={SELECT_CLS} aria-label="שנה" onChange={undefined}>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="ms-2 h-10 rounded-xl border border-border bg-card px-3 text-sm font-bold">
-            הצג
-          </button>
-        </form>
+        <Suspense fallback={<Skeleton className="h-10 w-36 rounded-xl" />}>
+          <YearPicker year={year} />
+        </Suspense>
       </PageHeader>
+      {/* key = year: picking a year shows the skeleton instead of the previous year's numbers */}
+      <Suspense key={year} fallback={<HistorySkeleton />}>
+        <HistoryContent year={year} />
+      </Suspense>
+    </>
+  )
+}
 
+async function YearPicker({ year }: { year: number }) {
+  const h = await history(year)
+  const years = [...new Set([...h.years, Number(monthKey().slice(0, 4))])].sort((a, b) => b - a)
+  return (
+    <Form action="/history">
+      <select key={year} name="year" defaultValue={year} className={SELECT_CLS} aria-label="שנה">
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+      <button type="submit" className="ms-2 h-10 rounded-xl border border-border bg-card px-3 text-sm font-bold">
+        הצג
+      </button>
+    </Form>
+  )
+}
+
+async function HistoryContent({ year }: { year: number }) {
+  const [h, current] = await Promise.all([history(year), getMonthSummary(monthKey())])
+  // the current month's forecast is a "left over" number: shown only near the end of the month
+  const showForecast = monthKey().startsWith(`${year}-`) && !h.rows.some((r) => r.close.month === monthKey()) && showMonthVerdict(monthKey())
+
+  return (
+    <>
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card className="p-5">
           <div className="text-[13px] font-bold text-muted-foreground">חיסכון נוסף השנה</div>

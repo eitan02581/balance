@@ -15,13 +15,13 @@ function OverPill({ over, className }: { over: number; className?: string }) {
 export type BarRow = { id: number | null; label: string; emoji: string; spent: number; median: number; target: number | null; state: CategorySpend["state"]; note?: string }
 
 /**
- * Ranked bars: where the money went. Bar length = spent, scaled to the biggest category, so it ranks spending.
- * The ceiling (target, or your median if no target) is a tick on the bar; anything past it is coral.
+ * Ranked bars: where the money went. Each bar is measured against its own ceiling (target, or your median if no target),
+ * so a category at its ceiling reads full even when it's small next to rent. Over the ceiling the bar is full: green up to
+ * a tick at the ceiling, coral beyond. No ceiling → a faint full bar (nothing to measure against).
  * No "left to spend" amounts: a ceiling is an upper bound, not an allowance. Only overspending is called out. Click → sheet.
  */
 export function CategoryBars({ month, rows, total, categories }: { month: string; rows: BarRow[]; total: number; categories: Category[] }) {
   const [openId, setOpenId] = useState<number | null | undefined>(undefined)
-  const max = Math.max(1, ...rows.map((r) => r.spent))
   const current = rows.find((r) => r.id === openId)
   void total
   return (
@@ -31,7 +31,8 @@ export function CategoryBars({ month, rows, total, categories }: { month: string
         {rows.map((r) => {
           const limit = r.target ?? (r.median > 0 ? r.median : null)
           const over = limit != null && r.spent > limit ? r.spent - limit : 0
-          const within = over > 0 ? limit! : r.spent
+          // per-row scale: the ceiling, or the spend itself once it's over
+          const scale = limit != null ? Math.max(limit, r.spent, 1) : 1
           return (
             <button
               key={String(r.id)}
@@ -52,11 +53,15 @@ export function CategoryBars({ month, rows, total, categories }: { month: string
                 </span>
               </div>
               <div className="relative h-2.5 rounded-full bg-muted">
-                <div className="absolute inset-y-0 start-0 flex overflow-hidden rounded-full" style={{ width: `${(r.spent / max) * 100}%` }}>
-                  <div className="h-full bg-green" style={{ width: `${(within / Math.max(1, r.spent)) * 100}%` }} />
-                  {over > 0 ? <div className="h-full grow bg-coral" /> : null}
-                </div>
-                {over > 0 ? <div className="absolute -inset-y-0.5 w-0.5 rounded-full bg-foreground/50" style={{ insetInlineStart: `${(limit! / max) * 100}%` }} aria-hidden /> : null}
+                {limit == null ? (
+                  <div className="absolute inset-0 rounded-full bg-muted-foreground/20" />
+                ) : (
+                  <div className="absolute inset-y-0 start-0 flex overflow-hidden rounded-full" style={{ width: `${(r.spent / scale) * 100}%` }}>
+                    <div className="h-full bg-green" style={{ width: `${((over > 0 ? limit : r.spent) / Math.max(1, r.spent)) * 100}%` }} />
+                    {over > 0 ? <div className="h-full grow bg-coral" /> : null}
+                  </div>
+                )}
+                {over > 0 ? <div className="absolute -inset-y-0.5 w-0.5 rounded-full bg-foreground/50" style={{ insetInlineStart: `${(limit! / scale) * 100}%` }} aria-hidden /> : null}
               </div>
               {over > 0 || r.note ? (
                 <div className="mt-1.5 flex items-center justify-between gap-2 sm:hidden">

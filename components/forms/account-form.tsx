@@ -5,8 +5,10 @@ import { toast } from "sonner"
 
 import type { Account } from "@/db/schema"
 import { updateAccount } from "@/lib/actions"
+import { OWNERS } from "@/lib/owners"
 import { SELECT_CLS } from "@/components/transaction-row"
 import { cn } from "@/lib/utils"
+import { Spinner } from "@/components/ui/spinner"
 
 export function AccountForm({ account }: { account: Account }) {
   const [pending, start] = useTransition()
@@ -29,8 +31,16 @@ export function AccountForm({ account }: { account: Account }) {
         <option value="savings">חיסכון / השקעות (לא הוצאות)</option>
         <option value="ignore">להתעלם</option>
       </select>
-      <button type="submit" disabled={pending} className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-bold hover:bg-muted disabled:opacity-50">
-        שמירה
+      <select name="owner" defaultValue={account.owner ?? ""} className={SELECT_CLS} aria-label="של מי החשבון">
+        <option value="">של מי?</option>
+        {Object.entries(OWNERS).map(([k, he]) => (
+          <option key={k} value={k}>
+            {he}
+          </option>
+        ))}
+      </select>
+      <button type="submit" disabled={pending} className="flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-bold hover:bg-muted disabled:opacity-50">
+        {pending ? <Spinner /> : null} שמירה
       </button>
     </form>
   )

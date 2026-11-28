@@ -147,3 +147,9 @@
   animation: balance-burst 900ms ease-out forwards;
   pointer-events: none;
 }
+/* page numbers reloading after a view option changed (NotCountedToggle) */
+main[data-pending] {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 150ms;
+}

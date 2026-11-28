@@ -1,0 +1,31 @@
+# Bank + card scrape (israeli-bank-scrapers) → balance_scraper db. Daily, or on demand from the app's refresh button.
+name: scrape
+on:
+  schedule:
+    - cron: "0 4 * * *" # 07:00 Israel
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "days back"
+        default: "45"
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Jerusalem
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/scrape.ts --days "${DAYS:-45}"
+        env:
+          DAYS: ${{ inputs.days }}
+          DATABASE_URL: ${{ secrets.SCRAPER_DATABASE_URL }}
+          SCRAPER_LOGINS: ${{ secrets.SCRAPER_LOGINS }}
