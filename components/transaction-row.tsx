@@ -399,7 +399,7 @@ export function ReviewItem({ tx, source, categories, compact = false }: { tx: Tr
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <CategoryPicker value={choice} onChange={setChoice} categories={categories} className="min-w-[180px]" />
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="הערה (למשל: אמא משלמת)" className={cn(SELECT_CLS, "w-40")} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="הערה (למשל: חצי על החבר)" className={cn(SELECT_CLS, "w-40")} />
         <label className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-green" />
           זכרו
