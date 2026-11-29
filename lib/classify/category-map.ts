@@ -1,5 +1,5 @@
 /**
- * Financy (main, sub) → Balance category slug, from the real taxonomy seen in this household's data.
+ * Financy (main, sub) → Balance category slug, from the taxonomy seen in real Financy data.
  * null → the transaction goes to "needs review".
  */
 const BY_SUB: Record<string, string> = {

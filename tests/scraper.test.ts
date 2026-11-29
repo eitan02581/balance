@@ -32,7 +32,7 @@ describe("ilDate", () => {
 describe("last4", () => {
   it("compares digits only", () => {
     expect(last4("123-456789_01")).toBe("8901")
-    expect(last4("12-345-670417")).toBe("0417")
+    expect(last4("12-345-671234")).toBe("1234")
   })
 })
 

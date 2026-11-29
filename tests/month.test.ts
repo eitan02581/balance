@@ -13,7 +13,7 @@ describe("computeMonth", () => {
   it("sums debits, subtracts refunds, ignores excluded rows", () => {
     const s = computeMonth({
       month: "2026-09",
-      spendingTarget: 14800,
+      spendingTarget: 15000,
       savingsTarget: 5000,
       today: "2026-09-19",
       categories: cats,
@@ -27,9 +27,9 @@ describe("computeMonth", () => {
       ],
     })
     expect(s.spent).toBe(1130)
-    expect(s.remaining).toBe(13670)
-    expect(s.bonus).toBe(13670)
-    expect(s.expectedSavings).toBe(18670)
+    expect(s.remaining).toBe(13870)
+    expect(s.bonus).toBe(13870)
+    expect(s.expectedSavings).toBe(18870)
     expect(s.daysLeft).toBe(12)
     expect(s.needsReviewCount).toBe(1)
     expect(s.uncategorised).toBe(80)
@@ -66,9 +66,9 @@ describe("streak / close / milestones", () => {
 
 describe("grocerySplit", () => {
   it("separates main shops (≥₪300) from top-ups and ignores refunds/excluded", () => {
-    const r = grocerySplit([{ amount: -724 }, { amount: -300 }, { amount: -133 }, { amount: -15 }, { amount: 40 }, { amount: -500, isExcluded: true }])
-    expect(r.main).toEqual({ n: 2, total: 1024 })
-    expect(r.additions).toEqual({ n: 2, total: 148 })
+    const r = grocerySplit([{ amount: -700 }, { amount: -300 }, { amount: -150 }, { amount: -15 }, { amount: 40 }, { amount: -500, isExcluded: true }])
+    expect(r.main).toEqual({ n: 2, total: 1000 })
+    expect(r.additions).toEqual({ n: 2, total: 165 })
   })
 })
 
@@ -83,8 +83,8 @@ describe("showMonthVerdict", () => {
 
 describe("isNotCountedSpend", () => {
   it("is money out the user set to not counted, nothing else", () => {
-    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "manual", amount: -1004 })).toBe(true)
-    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "manual", amount: 2100 })).toBe(false) // money in
+    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "manual", amount: -1000 })).toBe(true)
+    expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "manual", amount: 2000 })).toBe(false) // money in
     expect(isNotCountedSpend({ isExcluded: true, exclusionReason: "card_charge", amount: -5000 })).toBe(false)
     expect(isNotCountedSpend({ isExcluded: false, exclusionReason: null, amount: -50 })).toBe(false)
   })

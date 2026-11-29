@@ -147,7 +147,7 @@ describe("classifyAll", () => {
         tx({ id: "fee", merchantName: "דמי כרטיס", financyMain: "OTHER", financySub: "BUSINESS_EXPENSES" }),
         tx({ id: "rav", merchantName: "מ.תחבורה - רב-פס", financyMain: null, financySub: "GOVERNMENT SERVICES" }),
         tx({ id: "bit", accountId: "amex", merchantName: "העברה ב BIT בנה\"פ", financyMain: "FINANCE", financySub: "FINANCE_OTHER" }),
-        tx({ id: "ins", accountId: "hapoalim", accountType: "CHECKING", amount: -163, description: "הראל-ביטוח בריאות", financyMain: "INSURANCE", financySub: null }),
+        tx({ id: "ins", accountId: "hapoalim", accountType: "CHECKING", amount: -150, description: "ביטוח בריאות", financyMain: "INSURANCE", financySub: null }),
         tx({ id: "loan", accountId: "hapoalim", accountType: "CHECKING", amount: -1000, description: "הו”ק הלואה קרן", financyMain: "LOAN_TRANSACTION", financySub: "LOAN" }),
       ],
       [...accounts, { id: "amex", accountType: "CARD", role: "spending" }],

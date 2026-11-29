@@ -37,7 +37,7 @@ const CONNECTIONS = [
   { id: "demo-conn-isracard", providerId: "isracard" },
 ]
 const CHECKING = { id: "demo-acc-checking", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "CHECKING", displayName: "עו״ש משותף", accountNumber: "12-345-678901", balance: 12430, role: "spending", owner: "joint" }
-const SAVINGS = { id: "demo-acc-savings", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "SAVINGS", displayName: "חיסכון", accountNumber: "12-345-990244", balance: 48200, role: "savings", owner: "joint" }
+const SAVINGS = { id: "demo-acc-savings", connectionId: "demo-conn-hapoalim", providerId: "hapoalim", accountType: "SAVINGS", displayName: "חיסכון", accountNumber: "12-345-000002", balance: 48200, role: "savings", owner: "joint" }
 const CARDS = [
   { id: "demo-card-cal", connectionId: "demo-conn-cal", providerId: "cal", accountType: "CARD", displayName: null, accountNumber: "458012xxxxxx4421", creditLimit: 15000, chargeName: "כאל", role: "spending", owner: "p1" },
   { id: "demo-card-max", connectionId: "demo-conn-max", providerId: "max", accountType: "CARD", displayName: null, accountNumber: "5326xxxxxxxx7730", creditLimit: 12000, chargeName: "מקס איט פיננסים", role: "spending", owner: "p2" },
@@ -65,17 +65,17 @@ const CARD_KINDS: CardKind[] = [
 const CARD_FIXED = [
   { name: "NETFLIX.COM", amount: 54.9, main: "OTHER", sub: null },
   { name: "SPOTIFY", amount: 24.9, main: "OTHER", sub: null },
-  { name: "ANTHROPIC* CLAUDE SUB", amount: 304.72, main: "SHOPPING", sub: "ELECTRONICS" },
+  { name: "ANTHROPIC* CLAUDE SUB", amount: 75, main: "SHOPPING", sub: "ELECTRONICS" },
   { name: "יס YES", amount: 199, main: "HOME", sub: "COMMUNICATIONS" },
   { name: "הראל ביטוח", amount: 386, main: "INSURANCE", sub: "INSURANCE" },
 ]
 const BANK_FIXED = [
   { name: "משכורת - טכנולוגיות בע״מ", amount: 14500, day: 9, main: "INCOME", sub: "SALARY" },
-  { name: "משכורת - עיריית תל אביב", amount: 9800, day: 10, main: "INCOME", sub: "SALARY" },
+  { name: "משכורת - משרד החינוך", amount: 9800, day: 10, main: "INCOME", sub: "SALARY" },
   { name: "העברה - שכר דירה", amount: -5200, day: 1, main: "OTHER", sub: null },
   { name: "חברת החשמל", amount: -455, day: 14, main: "HOME", sub: "UTILITIES" },
-  { name: "מי אביבים", amount: -162, day: 16, main: "HOME", sub: "UTILITIES" },
-  { name: "עיריית תל אביב - ארנונה", amount: -620, day: 3, main: "HOME", sub: "GOVERNMENT_SERVICES" },
+  { name: "תאגיד המים", amount: -162, day: 16, main: "HOME", sub: "UTILITIES" },
+  { name: "עירייה - ארנונה", amount: -620, day: 3, main: "HOME", sub: "GOVERNMENT_SERVICES" },
   { name: "פרטנר", amount: -89, day: 20, main: "HOME", sub: "COMMUNICATIONS" },
   { name: "הוראת קבע - קרן השתלמות", amount: -1500, day: 11, main: "SAVINGS", sub: "SECURITIES" },
 ]

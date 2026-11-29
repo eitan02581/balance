@@ -10,9 +10,9 @@ describe("share", () => {
     expect(text.split("\n")).toEqual(["💳 שופרסל דיל", "₪123", "📅 יום ה׳ · 12 בנוב׳", "🏦 MAX ···1234"])
   })
   it("adds the note, a credit marker and the link", () => {
-    const text = buildShareText({ ...base, amount: 50, note: "  החזר על המעיל " }, "Cal", "https://x.app/expenses?q=1")
+    const text = buildShareText({ ...base, amount: 50, note: "  החזר מחבר " }, "Cal", "https://x.app/expenses?q=1")
     expect(text).toContain("₪50 · זיכוי")
-    expect(text).toContain("📝 החזר על המעיל")
+    expect(text).toContain("📝 החזר מחבר")
     expect(text.endsWith("\n\nhttps://x.app/expenses?q=1")).toBe(true)
   })
   it("uses the full charged amount of a split row, and falls back to the description", () => {

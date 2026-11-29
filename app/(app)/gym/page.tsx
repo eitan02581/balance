@@ -56,7 +56,7 @@ export default async function GymPage() {
             <Card className="p-4 text-center">
               <div className="text-[12px] font-bold text-muted-foreground">רצף שבועות</div>
               <div className="mt-1 text-2xl font-black">🔥 {g.streak}</div>
-              <div className="mt-1 text-[11px] text-muted-foreground">{g.streak > 0 ? "אל תשברי את זה" : "השבוע מתחילים"}</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">{g.streak > 0 ? "אל תשברו את זה" : "השבוע מתחילים"}</div>
             </Card>
             <Card className="p-4 text-center">
               <div className="text-[12px] font-bold text-muted-foreground">{monthNameHe(g.month)}</div>
@@ -100,7 +100,7 @@ export default async function GymPage() {
           <Card>
             <div className="font-extrabold">פינקתי את עצמי</div>
             <p className="mt-1 text-[13px] text-muted-foreground">בגדים, נעליים, משהו כיף. יורד מהיתרה, בלי רגשות אשם.</p>
-            <ActionForm action={gymSpend} success="נרשם. תהני ממנו 🛍️" reset className="mt-3 flex flex-wrap items-end gap-2">
+            <ActionForm action={gymSpend} success="נרשם. תהנו ממנו 🛍️" reset className="mt-3 flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="amount" className="text-xs">
                   סכום (₪)

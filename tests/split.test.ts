@@ -4,8 +4,8 @@ import { evenShares, myAmount, openBalances, owed, ratioFromMyPart } from "@/lib
 
 describe("myAmount", () => {
   it("keeps only my part of a debit", () => {
-    expect(myAmount(-630.7, 0.5)).toBe(-315.35)
-    expect(myAmount(-630.73, 0)).toBe(-630.73)
+    expect(myAmount(-600.5, 0.5)).toBe(-300.25)
+    expect(myAmount(-600.55, 0)).toBe(-600.55)
     expect(myAmount(-100, 1)).toBe(0)
   })
 })
@@ -34,7 +34,7 @@ describe("ratioFromMyPart", () => {
 
 describe("owed", () => {
   it("is the person's ratio of what the bank charged", () => {
-    expect(owed(0.5, -630.7)).toBe(315.35)
+    expect(owed(0.5, -600.5)).toBe(300.25)
     expect(owed(0.5, 20)).toBe(-10) // a shared refund comes off what they owe
   })
 })
@@ -67,11 +67,11 @@ describe("openBalances", () => {
 
 describe("owed with my rounded part", () => {
   it("adds up to exactly charged − mine (no agora drift)", () => {
-    const charged = -182.49
-    const mine = -91.25 // my part as Postgres stored it (round half away from zero)
-    expect(owed(0.5, charged, mine, 0.5)).toBe(91.24)
+    const charged = -100.01
+    const mine = -50.01 // my part as Postgres stored it (round half away from zero)
+    expect(owed(0.5, charged, mine, 0.5)).toBe(50)
     const r = openBalances([{ transactionId: "a", personId: 1, groupId: null, ratio: 0.5, charged, mine, sharedRatio: 0.5 }], [])
-    expect(r.total).toBe(91.24)
+    expect(r.total).toBe(50)
   })
 })
 
@@ -80,11 +80,11 @@ describe("shared refund", () => {
     const r = openBalances(
       [
         { transactionId: "rent", personId: 1, groupId: 9, ratio: 0.5, charged: -1500 },
-        { transactionId: "deposit-back", personId: 1, groupId: 9, ratio: 0.5, charged: 565 },
+        { transactionId: "deposit-back", personId: 1, groupId: 9, ratio: 0.5, charged: 500 },
       ],
       [],
     )
-    expect(r.people.get(1)).toEqual({ owed: 467.5, paid: 0, open: 467.5, n: 2 })
-    expect(myAmount(565, 0.5)).toBe(282.5) // only my half counts against the car category
+    expect(r.people.get(1)).toEqual({ owed: 500, paid: 0, open: 500, n: 2 })
+    expect(myAmount(500, 0.5)).toBe(250) // only my half of the refund counts
   })
 })

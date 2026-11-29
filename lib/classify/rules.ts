@@ -44,7 +44,7 @@ export function counterparty(details: string | null | undefined) {
 
 /**
  * Normalised merchant key for merchant_rules: lowercase, no digits/punctuation, no company suffixes.
- * Peer payments (Bit/Paybox) and bank transfers key on the counterparty, so "Bit → Oren" is learned once.
+ * Peer payments (Bit/Paybox) and bank transfers key on the counterparty, so "Bit → Dana" is learned once.
  */
 export function merchantKey(merchantName: string | null | undefined, description: string | null | undefined, details?: string | null) {
   const name = merchantName?.trim() || description?.trim() || ""

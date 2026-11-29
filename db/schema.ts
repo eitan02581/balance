@@ -67,7 +67,7 @@ export const transactions = pgTable(
     description: text("description"),
     details: text("details"), // payee / purpose / counterparty extracted from Financy raw
     merchantKey: text("merchant_key"), // normalised merchant (+ counterparty for Bit/transfers); a category change propagates by this key
-    note: text("note"), // user's free-text note (e.g. "אמא משלמת")
+    note: text("note"), // user's free-text note (e.g. "חצי על החבר")
     amount: money("amount").notNull(), // signed, negative = debit. MY part: chargedAmount × (1 − sharedRatio) when split with others
     chargedAmount: money("charged_amount"), // what the bank charged (null on rows synced before splitting existed → same as amount)
     sharedRatio: numeric("shared_ratio", { precision: 9, scale: 6, mode: "number" }).notNull().default(0), // part others owe me, 0..1 (Σ transaction_shares.ratio)

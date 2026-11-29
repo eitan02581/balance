@@ -59,13 +59,13 @@ describe("fxRates / txAmountIls", () => {
 })
 
 describe("yen (JPY) charges", () => {
-  const boi = { JPY: 0.021026 }
+  const boi = { JPY: 0.021 }
   const jpy = (amount: FinancyTransaction["amount"], status = "PENDING"): FinancyTransaction => ({ id: "j", accountId: "cal", providerId: "cal", status, amount })
 
   it("converts a pending Cal/Max hold reported in yen with the BOI rate when the fetch has no booked yen charge", () => {
-    const t = jpy({ chargedAmount: { amount: -19200, currency: "JPY" }, originalAmount: { amount: -19200, currency: "JPY" } })
-    expect(txAmountInfo(t, new Map(), boi)).toEqual({ amount: -403.7, sourceCurrency: "JPY", converted: true })
-    expect(txAmountIls(t, new Map(), boi)).toBe(-403.7)
+    const t = jpy({ chargedAmount: { amount: -20000, currency: "JPY" }, originalAmount: { amount: -20000, currency: "JPY" } })
+    expect(txAmountInfo(t, new Map(), boi)).toEqual({ amount: -420, sourceCurrency: "JPY", converted: true })
+    expect(txAmountIls(t, new Map(), boi)).toBe(-420)
     expect(needsFx(t, new Map())).toBe(true)
     expect(needsFx(t, new Map([["JPY", 0.0213]]))).toBe(false)
   })
@@ -76,9 +76,9 @@ describe("yen (JPY) charges", () => {
   })
 
   it("keeps the issuer's ₪ charge on an Amex yen purchase, and converts original-only or ₪0-placeholder yen rows", () => {
-    expect(txAmountIls(jpy({ chargedAmount: { amount: -605.06, currency: "ILS" }, originalAmount: { amount: -28840, currency: "JPY" } }), new Map(), boi)).toBe(-605.06)
-    expect(txAmountIls(jpy({ originalAmount: { amount: -5000, currency: "JPY" } }), new Map(), boi)).toBe(-105.13)
-    expect(txAmountIls(jpy({ chargedAmount: { amount: 0, currency: "ILS" }, originalAmount: { amount: -5000, currency: "JPY" } }), new Map(), boi)).toBe(-105.13)
+    expect(txAmountIls(jpy({ chargedAmount: { amount: -630, currency: "ILS" }, originalAmount: { amount: -30000, currency: "JPY" } }), new Map(), boi)).toBe(-630)
+    expect(txAmountIls(jpy({ originalAmount: { amount: -5000, currency: "JPY" } }), new Map(), boi)).toBe(-105)
+    expect(txAmountIls(jpy({ chargedAmount: { amount: 0, currency: "ILS" }, originalAmount: { amount: -5000, currency: "JPY" } }), new Map(), boi)).toBe(-105)
   })
 
   it("uses the built-in fallback table by default, so yen never counts as shekels", () => {
