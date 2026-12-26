@@ -16,7 +16,7 @@ export type StatementRow = {
   issuerCategory: string | null
 }
 
-/** pending: listed without a charge yet. unread: looks like a transaction, but its date or amount made no sense. */
+/** pending: listed without a ₪ charge (still open, or billed in foreign currency). unread: looks like a transaction, but its date or amount made no sense. */
 export type Statement = { rows: StatementRow[]; pending: number; unread: number }
 
 type Field = "date" | "bookingDate" | "merchant" | "charged" | "original" | "signed" | "debit" | "credit" | "chargedCurrency" | "originalCurrency" | "card" | "category" | "type" | "notes" | "payee" | "purpose"
@@ -26,7 +26,7 @@ const HEADERS: [Field, RegExp][] = [
   ["date", /^תאריך( ה?(עסקה|רכישה|קנייה|פעולה|תנועה))?$/],
   ["bookingDate", /^(תאריך|מועד|יום) (ה?חיוב|ה?ערך)$/],
   ["merchant", /^((שם )?ה?בית ה?עסק|שם ה?עסק|ה?פעולה|(תיאור|תאור)( ה?(פעולה|תנועה|עסקה))?)$/],
-  ["charged", /^סכום ה?(חיוב|לחיוב)( בשח| בש ח)?$/],
+  ["charged", /^סכום (ה?חיוב|לחיוב|בשח|ה?חיוב בשח|לחיוב בשח)$/],
   ["original", /^סכום( ה?(עסקה|קנייה|רכישה))?( ה?מקורי)?$/],
   ["signed", /^(₪ )?(זכות חובה|חובה זכות)( ₪| בשח)?$/],
   ["debit", /^(ב?חובה)( ₪| בשח)?$/],
@@ -39,6 +39,15 @@ const HEADERS: [Field, RegExp][] = [
   ["notes", /^(הערות|הערה|פירוט נוסף|פרטים)$/],
   ["payee", /^לטובת$/],
   ["purpose", /^עבור$/],
+  // our own table: one CSV with several cards and issuers, for charges collected some other way than an issuer's export
+  ["date", /^purchase_date$/],
+  ["merchant", /^merchant$/],
+  ["charged", /^charged_amount$/],
+  ["chargedCurrency", /^charged_currency$/],
+  ["original", /^original_amount$/],
+  ["originalCurrency", /^original_currency$/],
+  ["card", /^card_last4$/],
+  ["notes", /^note$/],
 ]
 
 const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g
@@ -85,6 +94,30 @@ export function parseInstallment(s: string) {
   return number >= 1 && number <= total ? { number, total } : null
 }
 
+/** כאל has no column for a foreign purchase's own amount, only a note: "סכום העסקה הוא 10.50 $". */
+function originalInNotes(notes: string) {
+  const m = notes.match(/סכום העסקה הוא\s*(-?[\d,.]+)\s*([$€£]|[A-Z]{3})/)
+  const amount = m && parseAmount(m[1])
+  return amount ? { amount, currency: parseCurrency(m![2]) } : null
+}
+
+/**
+ * כאל lists every payment as the same line, marked only "עסקה ב-3 תשלומים". When all of a purchase's payments are in the
+ * file they are numbered here; with some missing we can't tell which ones these are, so they stay without a number.
+ */
+function numberPayments(rows: StatementRow[]) {
+  const groups = new Map<string, StatementRow[]>()
+  for (const r of rows) {
+    if (r.installment || !/עסקה ב-?\s*\d+\s*תשלומים/.test(r.details ?? "")) continue
+    const k = JSON.stringify([r.last4, r.date, r.description, r.charged, r.details])
+    groups.set(k, [...(groups.get(k) ?? []), r])
+  }
+  for (const group of groups.values()) {
+    const total = Number(group[0].details!.match(/עסקה ב-?\s*(\d+)\s*תשלומים/)![1])
+    if (group.length === total) group.forEach((r, i) => (r.installment = { number: i + 1, total }))
+  }
+}
+
 function headerOf(row: Cell[]): Map<Field, number> | null {
   const cols = new Map<Field, number>()
   row.forEach((c, i) => {
@@ -99,7 +132,7 @@ function headerOf(row: Cell[]): Map<Field, number> | null {
 /** Debit / credit columns are a bank's. With one plain amount column, only a card statement talks about a "בית עסק". */
 function kindOf(cols: Map<Field, number>, header: Cell[]): "card" | "bank" {
   if (cols.has("signed") || cols.has("debit") || cols.has("credit")) return "bank"
-  if (cols.has("charged") || cols.has("card") || cols.has("category")) return "card"
+  if (cols.has("card") || cols.has("category") || (cols.has("charged") && /חיוב/.test(title(header[cols.get("charged")!])))) return "card"
   return /עסק$/.test(title(header[cols.get("merchant")!])) ? "card" : "bank"
 }
 
@@ -156,9 +189,10 @@ export function parseStatement(sheets: Sheet[]): Statement {
         out.unread++
         continue
       }
-      const original = cols.has("charged") ? parseAmount(at("original")) : null
-      const originalCurrency = parseCurrency(at("originalCurrency"), at("original"))
       const notes = text(at("notes"))
+      const noted = originalInNotes(notes)
+      const original = noted ? noted.amount * (charged > 0 && noted.amount > 0 ? -1 : 1) : cols.has("charged") ? parseAmount(at("original")) : null
+      const originalCurrency = noted?.currency ?? parseCurrency(at("originalCurrency"), at("original"))
       const details = [notes, text(at("payee")) && `אל: ${text(at("payee"))}`, text(at("purpose"))].filter(Boolean).join(" · ")
       out.rows.push({
         kind,
@@ -176,6 +210,7 @@ export function parseStatement(sheets: Sheet[]): Statement {
       })
     }
   }
+  numberPayments(out.rows)
   if (!sawHeader) throw new StatementError("לא מצאנו בקובץ טבלת עסקאות. צריך קובץ עם עמודות של תאריך, שם בית העסק או תיאור, וסכום.")
   return out
 }

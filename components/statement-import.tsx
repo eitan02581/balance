@@ -171,7 +171,7 @@ function FileCard({ entry: { file, preview, error }, include, toggle }: { entry:
           ))}
         </div>
       ) : null}
-      {preview && preview.pending > 0 ? <p className="mt-2 text-[13px] text-muted-foreground">{preview.pending} עסקאות שעוד לא חויבו לא ייובאו.</p> : null}
+      {preview && preview.pending > 0 ? <p className="mt-2 text-[13px] text-muted-foreground">{preview.pending} עסקאות בלי סכום חיוב בשקלים (עוד לא חויבו, או חויבו במטבע חוץ) לא ייובאו.</p> : null}
       {preview && preview.unread > 0 ? <p className="mt-2 font-semibold text-destructive">{preview.unread} שורות לא הצלחנו לקרוא, והן לא ייובאו.</p> : null}
     </div>
   )

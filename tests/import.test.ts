@@ -69,6 +69,34 @@ describe("parseStatement", () => {
     expect(s.rows.map((r) => [r.last4, r.date, r.bookingDate, r.charged])).toEqual([["0102", "2025-03-03", "2025-04-02", -100], ["0102", "2025-03-04", "2025-04-02", 20]])
     expect(s).toMatchObject({ pending: 1, unread: 1 })
   })
+  it("one file for all cards, with a ₪ column, foreign amounts in the notes and unnumbered payments", () => {
+    const pay = ["7/2/25", "רהיטי הדוגמה", 100, "ויזה 0105", "", "תשלומים", "", "", "עסקה ב-2 תשלומים"]
+    const lone = ["8/2/25", "רהיטי הדוגמה", 70, "ויזה 0105", "", "תשלומים", "", "", "עסקה ב-3 תשלומים"]
+    const s = parseStatement([
+      [
+        ["פירוט עסקאות לדוגמה"],
+        ["תאריך\r\nעסקה", "שם בית עסק", 'סכום\r\nבש"ח', "כרטיס", "מועד\r\nחיוב", "סוג\r\nעסקה", "מזהה כרטיס\r\nבארנק דיגילטי", "הנחה", "הערות"],
+        ["6/2/25", "SAMPLE SHOP", 37.2, "ויזה 0105", "2/3/25", "רגילה", "", "", "סכום העסקה הוא 10 $\nעסקה בחיוב מיידי"],
+        pay,
+        pay,
+        lone,
+        [null, 'סה"כ עסקאות בגיליון זה:', 307.2, "הסכום אינו כולל עסקאות שחויבו במט\"ח"],
+      ],
+    ])
+    expect(s).toMatchObject({ pending: 0, unread: 0 })
+    expect(s.rows.map((r) => [r.kind, r.last4, r.charged, r.original, r.originalCurrency, r.installment?.number ?? null])).toEqual([["card", "0105", -37.2, -10, "USD", null], ["card", "0105", -100, null, "ILS", 1], ["card", "0105", -100, null, "ILS", 2], ["card", "0105", -70, null, "ILS", null]])
+  })
+  it("our own table with several cards and issuers", async () => {
+    const csv = `\ufeffissuer,card_last4,purchase_date,billing_month,merchant,charged_amount,charged_currency,original_amount,original_currency,issuer_transaction_id,note
+amex,0101,2025-02-03,2025-03,SAMPLE SHOP,37.2,ILS,10,USD,t1,
+cal,0202,2025-02-04,2025-03,רהיטי הדוגמה,100,ILS,200,ILS,t2,תשלום 1 מתוך 2
+cal,0202,2025-02-04,2025-04,רהיטי הדוגמה,100,ILS,200,ILS,t2,תשלום 2 מתוך 2
+cal,0202,2025-02-05,2025-03,SAMPLE CLOUD,5,USD,5,USD,t3,
+`
+    const s = parseStatement(await readSheets(new TextEncoder().encode(csv)))
+    expect(s).toMatchObject({ pending: 0, unread: 0 })
+    expect(s.rows.map((r) => [r.kind, r.last4, r.charged, r.chargedCurrency, r.original, r.originalCurrency, r.installment?.number ?? null])).toEqual([["card", "0101", -37.2, "ILS", -10, "USD", null], ["card", "0202", -100, "ILS", -200, "ILS", 1], ["card", "0202", -100, "ILS", -200, "ILS", 2], ["card", "0202", -5, "USD", -5, "USD", null]])
+  })
   it("several cards one under the other, with a foreign section that has its own columns", () => {
     const s = parseStatement([
       [
