@@ -48,10 +48,14 @@ function isTransferRow(t: TxLike) {
   return t.financyMain === "TRANSFER" || t.financySub === "BANK_TRANSFER" || /העב|זיכוי מ/.test(t.description ?? "") // "העב' לאחר-נייד", "זיכוי מלאומי"
 }
 
+const looksLikeSavings = (t: TxLike) => SAVINGS_RE.test(`${t.merchantName ?? ""} ${t.description ?? ""} ${t.details ?? ""}`)
+
 /**
  * Greedy pairing of opposite-sign equal-amount bank transfers within 3 days.
  * Both rows must look like transfers (so a rent check never pairs with an unrelated deposit);
  * same-account pairs are allowed (money that passes through: in, then straight out).
+ * With several rows of one amount the surest pair goes first, whatever order the rows come in: two accounts before one,
+ * a plain transfer before a payment to a broker or fund (that one is savings), then the closest dates.
  */
 export function findInternalTransfers(txs: TxLike[], accounts: Map<string, AccountLike>): Set<string> {
   const paired = new Set<string>()
@@ -68,13 +72,12 @@ export function findInternalTransfers(txs: TxLike[], accounts: Map<string, Accou
   for (const group of byAbs.values()) {
     const debits = group.filter((t) => t.amount < 0)
     const credits = group.filter((t) => t.amount > 0)
-    for (const d of debits) {
-      if (paired.has(d.id)) continue
-      const match = credits.find((c) => !paired.has(c.id) && daysBetween(c.transactionDate, d.transactionDate) <= TRANSFER_WINDOW_DAYS)
-      if (match) {
-        paired.add(d.id)
-        paired.add(match.id)
-      }
+    const pairs = debits.flatMap((d) => credits.filter((c) => daysBetween(c.transactionDate, d.transactionDate) <= TRANSFER_WINDOW_DAYS).map((c) => ({ d, c, rank: [Number(c.accountId === d.accountId), Number(looksLikeSavings(d)), daysBetween(c.transactionDate, d.transactionDate)] })))
+    pairs.sort((x, y) => x.rank[0] - y.rank[0] || x.rank[1] - y.rank[1] || x.rank[2] - y.rank[2] || (x.d.id + x.c.id < y.d.id + y.c.id ? -1 : 1))
+    for (const { d, c } of pairs) {
+      if (paired.has(d.id) || paired.has(c.id)) continue
+      paired.add(d.id)
+      paired.add(c.id)
     }
   }
   return paired

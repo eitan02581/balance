@@ -81,6 +81,21 @@ describe("classifyAll", () => {
     expect(r.get("dep")?.exclusionReason).toBe("income")
   })
 
+  it("with several transfers of one amount, pairs the two accounts and leaves the broker as savings, in any row order", () => {
+    const bank = (id: string, accountId: string, amount: number, transactionDate: string, details: string | null = null) => tx({ id, accountId, accountType: "CHECKING", amount, transactionDate, details, financyMain: "TRANSFER", financySub: "BANK_TRANSFER" })
+    const rows = [
+      bank("from", "leumi", -3000, "2026-09-03"),
+      bank("to", "hapoalim", 3000, "2026-09-03"),
+      bank("broker", "hapoalim", -3000, "2026-09-03", "אינטראקטיב ברוקרס"),
+      bank("gift", "hapoalim", 800, "2026-09-10"),
+      bank("sent", "hapoalim", -800, "2026-09-10"),
+      bank("got", "leumi", 800, "2026-09-11"),
+    ]
+    for (const order of [rows, [...rows].reverse()]) {
+      const r = classifyAll(order, accounts, [], ids)
+      expect(Object.fromEntries([...r].map(([id, c]) => [id, c.exclusionReason]))).toEqual({ from: "internal_transfer", to: "internal_transfer", broker: "savings", gift: "income", sent: "internal_transfer", got: "internal_transfer" })
+    }
+  })
   it("pairs a same-account pass-through transfer", () => {
     const r = classifyAll(
       [
