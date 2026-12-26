@@ -1,6 +1,6 @@
 import { cookies } from "next/headers"
 import Link from "next/link"
-import { CreditCard, ExternalLink } from "lucide-react"
+import { CreditCard, ExternalLink, FileUp } from "lucide-react"
 
 import { Card } from "@/components/cards"
 import { AccountForm } from "@/components/forms/account-form"
@@ -171,6 +171,9 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
           <li>חשבון שמסומן כ"חיסכון / השקעות" נחשב לחיסכון, לא לצריכה.</li>
           <li>זיכויים בכרטיס מקטינים את ההוצאה בקטגוריה שלהם.</li>
         </ul>
+        <Link href="/import" className="mt-4 me-6 inline-flex items-center gap-1.5 font-bold text-green hover:text-green-deep">
+          <FileUp className="size-4" /> ייבוא היסטוריה מקובץ
+        </Link>
         <a href="https://open-finance.ai" target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1.5 font-bold text-green hover:text-green-deep">
           חיבור או חידוש חשבון באפליקציית Financy <ExternalLink className="size-4" />
         </a>

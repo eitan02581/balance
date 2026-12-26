@@ -13,7 +13,7 @@ const NAV = [
   { href: "/", label: "הבית שלנו", icon: Home },
   { href: "/expenses", label: "הוצאות", icon: BarChart3, also: ["/review"] },
   { href: "/split", label: "הוצאות משותפות", icon: Split },
-  { href: "/accounts", label: "חשבונות וכרטיסים", icon: CreditCard },
+  { href: "/accounts", label: "חשבונות וכרטיסים", icon: CreditCard, also: ["/import"] },
   { href: "/baseline", label: "הבסיס שלנו", icon: Ruler },
   { href: "/insights", label: "תובנות", icon: Lightbulb, badge: true },
   { href: "/plan", label: "צעדים", icon: ListChecks },

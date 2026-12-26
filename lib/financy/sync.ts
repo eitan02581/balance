@@ -2,10 +2,11 @@ import { and, desc, eq, gt, gte, inArray, isNotNull, notInArray, or, sql } from 
 
 import { db } from "@/db"
 import { accounts, categories, connections, merchantRules, syncRuns, transactionShares, transactions } from "@/db/schema"
-import { classifyAll, type Classification } from "@/lib/classify/classify"
+import { classifyAll, type Classification, type TxLike } from "@/lib/classify/classify"
 import { isDemo, isScraperSource } from "@/lib/demo"
 import { merchantKey } from "@/lib/classify/rules"
 import { addDays, monthKey, todayIL } from "@/lib/money"
+import { importedInWindow } from "@/lib/scraper/adopt"
 import { fetchAll } from "./client"
 import { fetchBoiRates, FALLBACK_ILS_RATES } from "@/lib/fx"
 import { balanceAmount, fxRates, needsFx, num, pendingTwins, txAmountInfo, txCategory, txDate, txDescription, txDetails, withoutSupersededPending, type FinancyAccount, type FinancyConnection, type FinancyTransaction } from "./types"
@@ -95,41 +96,8 @@ export async function ingest({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
     const accountTypeById = new Map(accs.map((a) => [a.id, a.accountType]))
 
     // 3. Transactions
-    const rates = fxRates(items)
-    // A currency with no booked charge in this fetch (e.g. the first days abroad) uses today's Bank of Israel rate.
-    const fallback = items.some((t) => needsFx(t, rates)) ? await fetchBoiRates() : FALLBACK_ILS_RATES
-    const rows = withoutSupersededPending(items)
-      .filter((t) => t.id && t.accountId && txDate(t))
-      .map((t) => {
-        const cat = txCategory(t)
-        const date = txDate(t)!
-        const money = txAmountInfo(t, rates, fallback)
-        return {
-          id: t.id,
-          accountId: t.accountId,
-          providerId: t.providerId,
-          accountType: accountTypeById.get(t.accountId) ?? "CHECKING",
-          txType: t.type ?? null,
-          merchantName: t.merchantName ?? null,
-          description: txDescription(t),
-          details: txDetails(t),
-          merchantKey: merchantKey(t.merchantName, txDescription(t), txDetails(t)) || null,
-          amount: money.amount,
-          chargedAmount: money.amount,
-          // the foreign currency an estimated amount was converted from, else what the issuer reported
-          currency: money.converted ? money.sourceCurrency : (t.amount?.chargedAmount?.currency ?? null),
-          transactionDate: date,
-          bookingDate: t.date?.bookingDate?.slice(0, 10) ?? null,
-          month: monthKey(date),
-          financyMain: cat.main,
-          financySub: cat.sub,
-          installmentNumber: num(t.installments?.number),
-          installmentTotal: num(t.installments?.total),
-          isDuplicate: t.isDuplicate ?? false,
-          raw: t,
-          syncedAt: new Date(),
-        }
-      })
+    const rows = await toRows(items, accountTypeById)
+    const adoptImported = await importedInWindow(rows, dateFrom)
     let txUpserted = 0
     for (const batch of chunks(rows, BATCH)) {
       await db
@@ -162,6 +130,7 @@ export async function ingest({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
       txUpserted += batch.length
     }
     await carryOverToBooked(pendingTwins(items))
+    await adoptImported()
     // A pending hold the source no longer returns (it booked under a new id, or was released) must not linger as a second row.
     const keptIds = rows.map((r) => r.id)
     await db
@@ -180,6 +149,45 @@ export async function ingest({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
       .where(eq(syncRuns.id, run.id))
     throw e
   }
+}
+
+/** Financy-shaped transactions → rows of our transactions table (₪ amounts, details, merchant key). */
+export async function toRows(items: FinancyTransaction[], accountTypeById: Map<string, string>) {
+  const rates = fxRates(items)
+  // A currency with no booked charge in this fetch (e.g. the first days abroad) uses today's Bank of Israel rate.
+  const fallback = items.some((t) => needsFx(t, rates)) ? await fetchBoiRates() : FALLBACK_ILS_RATES
+  return withoutSupersededPending(items)
+    .filter((t) => t.id && t.accountId && txDate(t))
+    .map((t) => {
+      const cat = txCategory(t)
+      const date = txDate(t)!
+      const money = txAmountInfo(t, rates, fallback)
+      return {
+        id: t.id,
+        accountId: t.accountId,
+        providerId: t.providerId,
+        accountType: accountTypeById.get(t.accountId) ?? "CHECKING",
+        txType: t.type ?? null,
+        merchantName: t.merchantName ?? null,
+        description: txDescription(t),
+        details: txDetails(t),
+        merchantKey: merchantKey(t.merchantName, txDescription(t), txDetails(t)) || null,
+        amount: money.amount,
+        chargedAmount: money.amount,
+        // the foreign currency an estimated amount was converted from, else what the issuer reported
+        currency: money.converted ? money.sourceCurrency : (t.amount?.chargedAmount?.currency ?? null),
+        transactionDate: date,
+        bookingDate: t.date?.bookingDate?.slice(0, 10) ?? null,
+        month: monthKey(date),
+        financyMain: cat.main,
+        financySub: cat.sub,
+        installmentNumber: num(t.installments?.number),
+        installmentTotal: num(t.installments?.total),
+        isDuplicate: t.isDuplicate ?? false,
+        raw: t,
+        syncedAt: new Date(),
+      }
+    })
 }
 
 /** A pending hold is replaced by its booked twin under a new id: move my split, trip and note onto the booked row. */
@@ -204,15 +212,8 @@ async function carryOverToBooked(twins: Map<string, string>) {
 /** Re-run the classifier over unlocked rows since `since` (YYYY-MM-DD) and persist what changed. */
 export async function reclassify({ since, onlyIds }: { since: string; onlyIds?: string[] } = { since: "1970-01-01" }) {
   const where = onlyIds ? inArray(transactions.id, onlyIds) : gte(transactions.transactionDate, since)
-  const [rows, accountList, rules, cats] = await Promise.all([
-    db.select().from(transactions).where(where),
-    db.select({ id: accounts.id, accountType: accounts.accountType, role: accounts.role }).from(accounts),
-    db.select().from(merchantRules),
-    db.select({ id: categories.id, slug: categories.slug }).from(categories),
-  ])
-  const categoryIds = Object.fromEntries(cats.map((c) => [c.slug, c.id]))
-  // classify by what the bank charged, not by my part of a split (an all-theirs split is not a "₪0 line")
-  const result = classifyAll(rows.map((r) => ({ ...r, amount: r.chargedAmount ?? r.amount })), accountList, rules, categoryIds)
+  const rows = await db.select().from(transactions).where(where)
+  const result = await classifyRows(rows)
 
   let changed = 0
   for (const row of rows) {
@@ -222,6 +223,18 @@ export async function reclassify({ since, onlyIds }: { since: string; onlyIds?: 
     changed++
   }
   return changed
+}
+
+/** Run the classifier over rows (stored or about to be) with the household's accounts, rules and categories. */
+export async function classifyRows(rows: (Omit<TxLike, "manualLock"> & { chargedAmount?: number | null; manualLock?: boolean })[]) {
+  const [accountList, rules, cats] = await Promise.all([
+    db.select({ id: accounts.id, accountType: accounts.accountType, role: accounts.role }).from(accounts),
+    db.select().from(merchantRules),
+    db.select({ id: categories.id, slug: categories.slug }).from(categories),
+  ])
+  const categoryIds = Object.fromEntries(cats.map((c) => [c.slug, c.id]))
+  // classify by what the bank charged, not by my part of a split (an all-theirs split is not a "₪0 line")
+  return classifyAll(rows.map((r) => ({ ...r, amount: r.chargedAmount ?? r.amount, manualLock: r.manualLock ?? false })), accountList, rules, categoryIds)
 }
 
 function same(row: typeof transactions.$inferSelect, c: Classification) {

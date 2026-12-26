@@ -9,10 +9,12 @@ import { db } from "@/db"
 import { accounts, actionProgress, categories, goalAllocations, goals, insightDismissals, merchantRules, monthCloses, monthlyPlans, people, rewardEvents, rewardSettings, settlements, splitGroupMembers, splitGroups, transactionShares, transactions } from "@/db/schema"
 import { checkPassword, createSessionToken, SESSION_COOKIE, sessionCookieOptions, verifySessionToken } from "@/lib/auth"
 import { merchantKey } from "@/lib/classify/rules"
-import { isScraperSource } from "@/lib/demo"
+import { isDemo, isScraperSource } from "@/lib/demo"
 import { env } from "@/lib/env"
 import { CHECKIN_KINDS, PHYSIO_REWARD, type CheckinKind } from "@/lib/gym"
 import { reclassify, runSync } from "@/lib/financy/sync"
+import { deleteImport, importStatement, previewStatement } from "@/lib/import/run"
+import { StatementError } from "@/lib/import/sheet"
 import { canCloseMonth } from "@/lib/month"
 import { addMonths, todayIL } from "@/lib/money"
 import { parseOwner } from "@/lib/owners"
@@ -75,6 +77,43 @@ export async function syncNow() {
   } catch (e) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
   }
+}
+
+// ---------- statement import ----------
+
+/** Runs `work` on the uploaded file; a file we can't read comes back as a message, since thrown ones are hidden in production. */
+async function withStatement<T>(formData: FormData, work: (file: { name: string; bytes: Uint8Array }, accountId: string | null) => Promise<T>) {
+  await requireSession()
+  if (isDemo()) return { ok: false as const, error: "בדמו אי אפשר לייבא קבצים" }
+  const file = formData.get("file")
+  if (!(file instanceof File)) return { ok: false as const, error: "לא נבחר קובץ" }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    return { ok: true as const, data: await work({ name: file.name, bytes }, String(formData.get("accountId") ?? "") || null) }
+  } catch (e) {
+    if (e instanceof StatementError) return { ok: false as const, error: e.message }
+    console.error("statement import failed", e)
+    return { ok: false as const, error: "משהו השתבש בקריאת הקובץ, לא נשמר כלום" }
+  }
+}
+
+/** What importing the file would do. Writes nothing. */
+export async function previewStatementFile(formData: FormData) {
+  return withStatement(formData, (file, accountId) => previewStatement(file, accountId))
+}
+
+/** `include` = ids of the "maybe already here" rows the user chose to import anyway. */
+export async function importStatementFile(formData: FormData) {
+  const r = await withStatement(formData, (file, accountId) => importStatement(file, accountId, formData.getAll("include").map(String)))
+  if (r.ok) revalidateAll()
+  return r
+}
+
+export async function undoImport(importId: string) {
+  await requireSession()
+  const removed = await deleteImport(importId)
+  revalidateAll()
+  return removed
 }
 
 // ---------- transactions ----------

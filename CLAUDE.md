@@ -23,6 +23,8 @@ Next.js 16 (App Router, `proxy.ts` instead of middleware) · React 19 · Tailwin
 - Signed amounts go through `formatILS` (it wraps them in LRI…PDI so the minus sign renders correctly in RTL).
 - Hebrew regexes need lookarounds instead of `\b` (e.g. "ביט" must not match inside "ביטוח").
 
+- Older history comes from statement files on `/import` (`lib/import/`), stored under ids starting with `imp:`. A later sync that brings the same charge replaces the imported row (`importedInWindow` in `lib/scraper/adopt.ts`). Columns are recognised by title in `lib/import/statement.ts`; tests use made-up statements only.
+
 ## Product rules
 
 - A category limit is a **ceiling** ("תקרה"), never an allowance: don't show "left to spend" amounts.
