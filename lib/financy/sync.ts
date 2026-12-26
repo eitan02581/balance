@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, gte, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import { accounts, categories, connections, merchantRules, syncRuns, transactionShares, transactions } from "@/db/schema"
@@ -9,6 +9,7 @@ import { addDays, monthKey, todayIL } from "@/lib/money"
 import { importedInWindow } from "@/lib/scraper/adopt"
 import { fetchAll } from "./client"
 import { fetchBoiRates, FALLBACK_ILS_RATES } from "@/lib/fx"
+import { openInstallmentDates } from "./installments"
 import { balanceAmount, fxRates, needsFx, num, pendingTwins, txAmountInfo, txCategory, txDate, txDescription, txDetails, withoutSupersededPending, type FinancyAccount, type FinancyConnection, type FinancyTransaction } from "./types"
 
 export type SyncResult = { runId: number; connections: number; accounts: number; txUpserted: number; reclassified: number; dateFrom: string; dateTo: string }
@@ -36,6 +37,15 @@ export async function runSync({ days = 45, full = false }: { days?: number; full
     for (let from = dateFrom; from <= dateTo; from = addDays(from, CHUNK_DAYS)) {
       const to = addDays(from, CHUNK_DAYS - 1) < dateTo ? addDays(from, CHUNK_DAYS - 1) : dateTo
       items.push(...(await fetchAll<FinancyTransaction>("/data/transactions", { dateFrom: from, dateTo: to, includeDuplicates: 0 })))
+    }
+    // Later payments of older purchases, which the window above can't see
+    const paid = await db
+      .select({ accountId: transactions.accountId, transactionDate: transactions.transactionDate, merchantKey: transactions.merchantKey, installmentNumber: transactions.installmentNumber, installmentTotal: transactions.installmentTotal })
+      .from(transactions)
+      .where(and(gt(transactions.installmentTotal, 1), lt(transactions.transactionDate, dateFrom)))
+    for (const days of chunks(openInstallmentDates(paid, dateFrom, dateTo), 5)) {
+      const found = await Promise.all(days.map((day) => fetchAll<FinancyTransaction>("/data/transactions", { dateFrom: day, dateTo: day, includeDuplicates: 0 })))
+      items.push(...found.flat().filter((t) => (t.installments?.total ?? 0) > 1))
     }
     return { conns, accs, items }
   })
@@ -138,7 +148,8 @@ export async function ingest({ dateFrom, dateTo }: { dateFrom: string; dateTo: s
       .where(and(sql`${transactions.raw}->>'status' = 'PENDING'`, gte(transactions.transactionDate, dateFrom), inArray(transactions.accountId, accs.map((a) => a.id)), keptIds.length ? notInArray(transactions.id, keptIds) : undefined))
 
     // 4. Classification over the window
-    const reclassified = await reclassify({ since: dateFrom })
+    const late = rows.filter((r) => r.transactionDate < dateFrom).map((r) => r.id)
+    const reclassified = (await reclassify({ since: dateFrom })) + (late.length ? await reclassify({ since: dateFrom, onlyIds: late }) : 0)
 
     await db.update(syncRuns).set({ finishedAt: new Date(), status: "ok", txUpserted }).where(eq(syncRuns.id, run.id))
     return { runId: run.id, connections: conns.length, accounts: accs.length, txUpserted, reclassified, dateFrom, dateTo }
